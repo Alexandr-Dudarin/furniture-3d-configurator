@@ -2,21 +2,29 @@ import { describe, expect, it } from 'vitest'
 import { createMotionSamplingBudget, motionOffsets } from './motionSampling'
 
 describe('moving quality budget', () => {
-  it('starts bounded, reduces work under sustained load and recovers gradually', () => {
+  it('never promotes a fast drag and adapts to alternating missed frames', () => {
     const b = createMotionSamplingBudget()
+    let now = 0
+    for (let i = 0; i < 120; i++) { now += 16; b.observe(now, 3) }
     expect(b.samples).toBe(2)
-    for (let i = 0; i < 5; i++) b.observe(i * 33, 15)
+    for (const ms of [33, 16, 33, 16, 33]) { now += ms; b.observe(now, 3) }
     expect(b.samples).toBe(1)
-    let now = 132
-    for (let i = 0; i < 90; i++) { now += 16; b.observe(now, 3) }
-    expect(b.samples).toBe(1) // cooldown prevents immediately probing again
-    for (let i = 0; i < 40; i++) { now += 16; b.observe(now, 3) }
+    for (let i = 0; i < 160; i++) { now += 16; b.observe(now, 3) }
+    expect(b.samples).toBe(1)
+    b.pause() // one missing input frame is not a settled camera
+    expect(b.samples).toBe(1)
+    b.settle(now + 120)
     expect(b.samples).toBe(2)
-    for (let i = 0; i < 130; i++) { now += 16; b.observe(now, 3) }
-    expect(b.samples).toBe(4)
-    for (let i = 0; i < 4; i++) { now += 33; b.observe(now, 15) }
+  })
+  it('observes CPU overload, respects cooldown and ignores slow non-AA frames', () => {
+    const b = createMotionSamplingBudget()
+    for (let i = 0; i < 10; i++) b.observe(i * 16, 15, false)
     expect(b.samples).toBe(2)
-    for (let i = 0; i < 4; i++) { now += 33; b.observe(now, 15) }
+    for (let i = 10; i < 14; i++) b.observe(i * 16, 15)
+    expect(b.samples).toBe(1)
+    for (let i = 14; i < 110; i++) b.observe(i * 16, 3)
+    b.pause()
+    b.settle(1900)
     expect(b.samples).toBe(1)
   })
   it('ignores idle gaps and isolated stalls rather than oscillating on every frame', () => {
@@ -28,12 +36,10 @@ describe('moving quality budget', () => {
     b.observe(20000, 300); expect(b.samples).toBe(2)
   })
   it('uses centred distinct phases on both axes without moving the average image', () => {
-    for (const offsets of Object.values(motionOffsets)) {
-      for (const axis of [0, 1]) {
-        expect(offsets.reduce((s, p) => s + p[axis], 0)).toBe(0)
-        expect(new Set(offsets.map(p => p[axis])).size).toBe(offsets.length)
-        expect(offsets.every(p => Math.abs(p[axis]) < .5)).toBe(true)
-      }
+    for (const axis of [0, 1]) {
+      expect(motionOffsets.reduce((s, p) => s + p[axis], 0)).toBe(0)
+      expect(new Set(motionOffsets.map(p => p[axis])).size).toBe(motionOffsets.length)
+      expect(motionOffsets.every(p => Math.abs(p[axis]) < .5)).toBe(true)
     }
   })
 })

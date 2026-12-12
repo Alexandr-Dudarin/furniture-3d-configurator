@@ -38,10 +38,10 @@ const GROUPS = [
 ] as const
 
 export function WardrobeAssemblyControls({ configuration, onAction, onFrame, motionStore, navigation }: Props) {
-  const { selected, index, scope, setScope, corner, cornerTitle, moduleId, openModule, selectModule } = navigation
+  const { selected, index, scope, corner, cornerTitle, openModule, selectModule } = navigation
+  const { scopeStart, showScope, assemblyButton, planSelection } = navigation
   const { pending, update, cancel, confirm } = useWardrobeSectionEditor(configuration, onAction, selected)
   const [group, setGroup] = useState<(typeof GROUPS)[number]['id']>('dimensions')
-  const scopeNav = useRef<HTMLDivElement>(null)
   const currentCard = useRef<HTMLButtonElement>(null)
   const materialsButton = useRef<HTMLButtonElement>(null)
   const showList = () => {
@@ -68,8 +68,9 @@ export function WardrobeAssemblyControls({ configuration, onAction, onFrame, mot
         />
       )}
       <WardrobeAssemblyOverview configuration={configuration} onFrame={onFrame} />
+      {/* A sticky toolbar can already be visible far down the panel. Scroll to its original position. */}
+      <div ref={scopeStart} aria-hidden="true" />
       <div
-        ref={scopeNav}
         className="wardrobe-scope-navigation"
         role="group"
         aria-label="Область настройки гардеробной"
@@ -82,12 +83,10 @@ export function WardrobeAssemblyControls({ configuration, onAction, onFrame, mot
         ).map((item) => (
           <button
             key={item.id}
+            ref={item.id === 'assembly' ? assemblyButton : undefined}
             type="button"
             aria-pressed={scope === item.id}
-            onClick={() => {
-              setScope(item.id)
-              requestAnimationFrame(() => scopeNav.current?.scrollIntoView({ block: 'start' }))
-            }}
+            onClick={() => showScope(item.id)}
           >
             {item.label}
           </button>
@@ -96,7 +95,7 @@ export function WardrobeAssemblyControls({ configuration, onAction, onFrame, mot
       <div hidden={scope !== 'assembly'} role="region" aria-label="Настройки всей сборки">
         <p className="wardrobe-scope-hint">Форма, расположение сторон и общие материалы.</p>
         <WardrobeArrangementControls configuration={configuration} onAction={onAction} />
-        <WardrobePlan configuration={configuration} selectedId={moduleId} onSelect={openModule} />
+        <WardrobePlan configuration={configuration} selectedId={planSelection} onSelect={openModule} />
         <WardrobeCommonMaterials configuration={configuration} onAction={onAction} />
       </div>
       <div hidden={scope !== 'modules'} role="region" aria-label="Настройки секций и углов">

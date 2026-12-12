@@ -5,9 +5,11 @@ import type { WardrobeAssemblyConfiguration } from '../../configurator/wardrobeA
 // Navigation is local to the editor. It never changes the saved configuration.
 export function useWardrobeNavigation(configuration: WardrobeAssemblyConfiguration) {
   const [scope, setScope] = useState<'assembly' | 'modules'>('assembly')
-  const [sectionId, setSectionId] = useState(configuration.sections[0].id)
+  const [sectionId, setSectionId] = useState<string | null>(null)
   const [cornerId, setCornerId] = useState<string | null>(null)
   const editorHeading = useRef<HTMLHeadingElement>(null)
+  const assemblyButton = useRef<HTMLButtonElement>(null)
+  const scopeStart = useRef<HTMLDivElement>(null)
   const { sections } = configuration
   const { corners } = wardrobePlacement(configuration)
   const selected = sections.find((item) => item.id === sectionId) ?? sections[0]
@@ -15,7 +17,7 @@ export function useWardrobeNavigation(configuration: WardrobeAssemblyConfigurati
   const corner = corners.find((item) => item.id === cornerId)
   // Reusing an ID after removal must not bring back a stale selection.
   if (cornerId && !corner) setCornerId(null)
-  if (selected.id !== sectionId) setSectionId(selected.id)
+  if ((sectionId !== null || scope === 'modules') && selected.id !== sectionId) setSectionId(selected.id)
 
   const moduleId = corner?.id ?? selected.id
   const moduleIds = [...sections, ...corners].map((item) => item.id)
@@ -46,14 +48,30 @@ export function useWardrobeNavigation(configuration: WardrobeAssemblyConfigurati
     })
   }
 
+  function showScope(next: typeof scope) {
+    setScope(next)
+    requestAnimationFrame(() => {
+      if (next === 'assembly') assemblyButton.current?.focus({ preventScroll: true })
+      scopeStart.current?.scrollIntoView({ block: 'start' })
+    })
+  }
+
+  function clearSelection() {
+    setSectionId(null)
+    setCornerId(null)
+    showScope('assembly')
+  }
+
   return {
-    scope, setScope, selected, index, corner, cornerTitle, moduleId, moduleTitle,
+    scope, showScope, scopeStart, selected, index, corner, cornerTitle, moduleId, moduleTitle,
+    planSelection: corner?.id ?? sectionId, assemblyButton, clearSelection,
     previousId: moduleIds[position - 1], nextId: moduleIds[position + 1],
     selectModule, openModule, editorHeading,
   }
 }
 
 export type WardrobeNavigation = ReturnType<typeof useWardrobeNavigation>
-export const WardrobeSceneNavigation = createContext<Pick<WardrobeNavigation,
-  'scope' | 'moduleId' | 'moduleTitle' | 'openModule'
-> | null>(null)
+export type WardrobeSceneControls = Pick<WardrobeNavigation,
+  'scope' | 'moduleId' | 'moduleTitle' | 'openModule' | 'clearSelection'
+>
+export const WardrobeSceneNavigation = createContext<WardrobeSceneControls | null>(null)

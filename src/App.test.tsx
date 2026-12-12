@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { useContext, useEffect, useSyncExternalStore } from 'react'
+import { useContext, useEffect, useRef, useSyncExternalStore } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ConfiguratorStore } from './configurator/configuratorStore'
 import type { PngExportStore } from './configurator/pngExportStore'
 import { CONFIGURATION_STORAGE_KEY, createDefaultSession, readSharedConfiguration } from './configurator/savedConfiguration'
 import { WardrobeSceneNavigation } from './components/wardrobe/useWardrobeNavigation'
+import { WardrobeSelectionTools } from './three/wardrobeAssembly/WardrobeSelectionTools'
 import App from './App'
 
 const scene = vi.hoisted(() => ({ mount: vi.fn(), unmount: vi.fn(), capture: vi.fn() }))
@@ -16,7 +17,10 @@ vi.mock('./components/FurnitureViewer', () => ({
     useEffect(() => { scene.mount(); return () => { scene.unmount() } }, [])
     useEffect(() => pngExport.attach({ session, capture: scene.capture }), [pngExport, session])
     const navigation = useContext(WardrobeSceneNavigation)
+    const pickerRef = useRef<((id: string) => void) | null>(null)
     return <div className="viewer">
+      {navigation && <WardrobeSelectionTools navigation={navigation}
+        runtimeRef={{ current: null }} configuration={session.wardrobe} pickerRef={pickerRef} />}
       {navigation && <button type="button" onClick={() => navigation.openModule('section-2')}>
         3D: выбрать вторую секцию
       </button>}
@@ -55,6 +59,25 @@ it('links the 3D pick to the correct editor without saving navigation or remount
   expect(screen.queryByRole('button', pick)).toBeNull()
   expect(scene.mount).toHaveBeenCalledTimes(1)
   expect(window.localStorage.getItem(CONFIGURATION_STORAGE_KEY)).toBe(saved)
+})
+
+it('distinguishes cancelling a pick from leaving the selected module without editing the assembly', async () => {
+  render(<App />)
+  const saved = window.localStorage.getItem(CONFIGURATION_STORAGE_KEY)
+  const clear = { name: 'Снять выбор' }
+  expect(screen.queryByRole('button', clear)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '3D: выбрать вторую секцию' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Выбрать в 3D' }))
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.getByRole('heading', { name: 'Секция 2' })).toBeTruthy()
+  fireEvent.keyDown(screen.getByRole('textbox', { name: 'Ширина секции, см' }), { key: 'Escape' })
+  fireEvent.click(screen.getByRole('button', clear))
+  await new Promise(resolve => requestAnimationFrame(resolve))
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Вся сборка', pressed: true }))
+  expect(screen.queryByRole('button', clear)).toBeNull()
+  expect(document.querySelector('.wardrobe-outline')).toBeNull()
+  expect(window.localStorage.getItem(CONFIGURATION_STORAGE_KEY)).toBe(saved)
+  expect(scene.mount).toHaveBeenCalledOnce()
 })
 
 it('keeps the selected section, edited width and open settings while sharing the current configuration', async () => {

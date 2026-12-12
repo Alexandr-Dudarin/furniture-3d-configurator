@@ -185,7 +185,7 @@ it('uses one scene pass without the capability, above the memory cap, or with de
   }
 })
 
-it('changes between four, two and one passes without retaining the previous sum or changing normalization', () => {
+it('caps a long drag at two passes and drops to one without reusing the moving sum', () => {
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
   const { renderer, rendering, scene } = harness(true, true)
   const outputWeights: number[] = []
@@ -198,19 +198,11 @@ it('changes between four, two and one passes without retaining the previous sum 
     for (let i = 0; i < 92; i++) {
       rendering.invalidate(false); rendering.render(now); now += 16
     }
-    expect(rendering.stats.mode).toBe('motion-4')
-    expect(outputWeights.at(-1)).toBe(4) // sum stores samples divided by 16
-    const before = rendering.stats.scenePasses
-    rendering.invalidate(false); rendering.render(now)
-    expect(rendering.stats.scenePasses - before).toBe(4)
-    for (let i = 0; i < 4; i++) {
-      now += 150; rendering.invalidate(false); rendering.render(now)
-    }
-    now += 16; rendering.invalidate(false); rendering.render(now)
+    expect(rendering.stats.scenePasses).toBe(92 * 2)
     expect(rendering.stats.mode).toBe('motion-2')
-    expect(outputWeights.at(-1)).toBe(8)
-    for (let i = 0; i < 4; i++) {
-      now += 33; rendering.invalidate(false); rendering.render(now)
+    expect(outputWeights.at(-1)).toBe(8) // sum stores samples divided by 16
+    for (const ms of [33, 16, 33, 16, 33]) {
+      now += ms; rendering.invalidate(false); rendering.render(now)
     }
     const copies = renderer.copyFramebufferToTexture.mock.calls.length
     const passes = rendering.stats.scenePasses

@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import type { WardrobeNavigation } from '../../components/wardrobe/useWardrobeNavigation'
+import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import type { WardrobeSceneControls } from '../../components/wardrobe/useWardrobeNavigation'
 import type { WardrobeAssemblyConfiguration } from '../../configurator/wardrobeAssembly/state'
 import type { ThreeRuntime } from '../core/createThreeRuntime'
 import type { ModulePicker } from './wardrobeInteraction'
@@ -7,7 +7,7 @@ import { moduleOutline, projectOutline } from './moduleOutline'
 import './wardrobeSelection.css'
 
 type Props = {
-  navigation: Pick<WardrobeNavigation, 'scope' | 'moduleId' | 'moduleTitle' | 'openModule'>
+  navigation: WardrobeSceneControls
   configuration: WardrobeAssemblyConfiguration
   runtimeRef: RefObject<ThreeRuntime | null>
   pickerRef: ModulePicker
@@ -15,9 +15,10 @@ type Props = {
 
 export function WardrobeSelectionTools({ navigation, configuration, runtimeRef, pickerRef }: Props) {
   const [picking, setPicking] = useState(false)
+  const outlineId = useId()
   const path = useRef<SVGPathElement>(null)
   const toolbar = useRef<HTMLDivElement>(null)
-  const { scope, moduleId, moduleTitle, openModule } = navigation
+  const { scope, moduleId, moduleTitle, openModule, clearSelection } = navigation
   const editing = scope === 'modules' && !picking
 
   useLayoutEffect(() => {
@@ -31,10 +32,21 @@ export function WardrobeSelectionTools({ navigation, configuration, runtimeRef, 
   }, [editing, configuration, moduleId, runtimeRef])
 
   useLayoutEffect(() => {
-    if (!picking) return
-    const cancelOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setPicking(false)
+    if (!editing && !picking) return
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.repeat) return
+      if (picking) setPicking(false)
+      else if (!(event.target instanceof Element &&
+        event.target.closest('input, textarea, select, dialog, [role="dialog"], [role="combobox"]'))) {
+        clearSelection()
+      }
     }
+    document.addEventListener('keydown', onEscape)
+    return () => document.removeEventListener('keydown', onEscape)
+  }, [editing, picking, clearSelection])
+
+  useLayoutEffect(() => {
+    if (!picking) return
     const cancelOutside = (event: Event) => {
       if (event.target !== runtimeRef.current?.renderer.domElement &&
         !toolbar.current?.contains(event.target as Node)) setPicking(false)
@@ -43,12 +55,10 @@ export function WardrobeSelectionTools({ navigation, configuration, runtimeRef, 
       setPicking(false)
       openModule(id)
     }
-    document.addEventListener('keydown', cancelOnEscape)
     document.addEventListener('pointerdown', cancelOutside)
     document.addEventListener('focusin', cancelOutside)
     return () => {
       pickerRef.current = null
-      document.removeEventListener('keydown', cancelOnEscape)
       document.removeEventListener('pointerdown', cancelOutside)
       document.removeEventListener('focusin', cancelOutside)
     }
@@ -57,7 +67,10 @@ export function WardrobeSelectionTools({ navigation, configuration, runtimeRef, 
   return <>
     {editing && (
       <svg className="wardrobe-outline" viewBox="-1 -1 2 2" preserveAspectRatio="none" aria-hidden="true">
-        <path ref={path} vectorEffect="non-scaling-stroke" />
+        <g stroke="white" strokeWidth="4.5" opacity=".75">
+          <path id={outlineId} ref={path} vectorEffect="non-scaling-stroke" />
+        </g>
+        <use href={`#${outlineId}`} />
       </svg>
     )}
     <div className="wardrobe-scene-tools" ref={toolbar}>
@@ -71,6 +84,13 @@ export function WardrobeSelectionTools({ navigation, configuration, runtimeRef, 
         {picking ? configuration.arrangement ? 'Нажмите на секцию или угол' : 'Нажмите на секцию'
           : editing ? moduleTitle : ''}
       </span>
+      {editing && (
+        <button type="button" className="wardrobe-clear-selection" onClick={clearSelection}
+          aria-label="Снять выбор" title="Снять выбор (Esc)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6" /></svg>
+          <span>Снять выбор</span>
+        </button>
+      )}
     </div>
   </>
 }

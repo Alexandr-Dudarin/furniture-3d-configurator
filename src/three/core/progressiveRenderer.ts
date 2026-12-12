@@ -45,7 +45,7 @@ export function createProgressiveRenderer(renderer: WebGLRenderer, scene: Scene,
   let output: ShaderMaterial | null = null, outputQuad: FullScreenQuad | null = null
   let enabled = false, disposed = false, accumulatedSamples = 0
   let scenePasses = 0, outputFrames = 0
-  let lastMode: 'direct' | 'motion-2' | 'motion-4' | 'refining' | 'refined' = 'direct'
+  let lastMode: 'direct' | 'motion-2' | 'refining' | 'refined' = 'direct'
   const drawScene = () => { renderer.render(scene, camera); scenePasses++ }
   const previousShadowAutoUpdate = renderer.shadowMap.autoUpdate
   renderer.shadowMap.autoUpdate = false
@@ -145,16 +145,17 @@ export function createProgressiveRenderer(renderer: WebGLRenderer, scene: Scene,
       if (action === 'direct') {
         const start = performance.now()
         accumulatedSamples = 0
-        const count = motionBudget.samples
-        if (enabled && options.motionSampling !== false && count !== 1 && allocate()) {
-          for (const [index, offset] of motionOffsets[count].entries()) renderSample(offset[0], offset[1], index)
-          lastMode = count === 4 ? 'motion-4' : 'motion-2'
+        const adaptive = enabled && options.motionSampling !== false
+        if (adaptive && motionBudget.samples === 2 && allocate()) {
+          for (const [index, offset] of motionOffsets.entries()) renderSample(offset[0], offset[1], index)
+          lastMode = 'motion-2'
         } else lastMode = 'direct'
         present(); outputFrames++
-        motionBudget.observe(now, performance.now() - start)
+        motionBudget.observe(now, performance.now() - start, adaptive && !!sample)
         return
       }
       motionBudget.pause()
+      motionBudget.settle(now)
       if (!allocate()) { present(); outputFrames++; return }
       const index = schedule.samples, [x, y] = detailOffsets[index]
       // First idle sample clears the moving sum. The sixteen stationary phases

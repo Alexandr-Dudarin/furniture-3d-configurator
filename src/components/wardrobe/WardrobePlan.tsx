@@ -8,7 +8,7 @@ import { ConfigurationSection } from '../ConfigurationSection'
 
 type Props = {
   configuration: WardrobeAssemblyConfiguration
-  selectedId: string
+  selectedId: string | null
   onSelect: (id: string) => void
 }
 
