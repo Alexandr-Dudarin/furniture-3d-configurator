@@ -3,6 +3,7 @@ import {
   type PerspectiveCamera, type Scene, type WebGLRenderer,
 } from 'three'
 import { createMotionSamplingBudget, motionOffsets } from './motionSampling'
+import type { MotionQuality } from '../../configurator/motionQuality'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 
 // Stratified subpixel samples: a bounded burst after movement, not a larger
@@ -45,7 +46,7 @@ export function createProgressiveRenderer(renderer: WebGLRenderer, scene: Scene,
   let output: ShaderMaterial | null = null, outputQuad: FullScreenQuad | null = null
   let enabled = false, disposed = false, accumulatedSamples = 0
   let scenePasses = 0, outputFrames = 0
-  let lastMode: 'direct' | 'motion-2' | 'refining' | 'refined' = 'direct'
+  let lastMode: 'direct' | 'motion-2' | 'motion-4' | 'refining' | 'refined' = 'direct'
   const drawScene = () => { renderer.render(scene, camera); scenePasses++ }
   const previousShadowAutoUpdate = renderer.shadowMap.autoUpdate
   renderer.shadowMap.autoUpdate = false
@@ -59,9 +60,12 @@ export function createProgressiveRenderer(renderer: WebGLRenderer, scene: Scene,
     schedule.invalidate(); accumulatedSamples = 0
     if (shadows) renderer.shadowMap.needsUpdate = true
   }
-  const allocate = () => {
+  const fitsDetailBuffer = () => {
     renderer.getDrawingBufferSize(size)
-    if (size.x * size.y > DETAIL_MAX_PIXELS) {
+    return size.x * size.y <= DETAIL_MAX_PIXELS
+  }
+  const allocate = () => {
+    if (!fitsDetailBuffer()) {
       release(); schedule.enable(false)
       return false
     }
@@ -130,6 +134,13 @@ export function createProgressiveRenderer(renderer: WebGLRenderer, scene: Scene,
   }
   return {
     invalidate,
+    supportsMotionQuality() {
+      return options.motionSampling !== false && renderer.extensions.has('EXT_color_buffer_float') && fitsDetailBuffer()
+    },
+    setMotionQuality(quality: MotionQuality) {
+      // Apply on the next moving frame. A settled view or capture stays intact.
+      motionBudget.setQuality(quality)
+    },
     setEnabled(value: boolean) {
       // WebGL2 float attachments are checked before allocating the effect.
       value = value && renderer.extensions.has('EXT_color_buffer_float')
@@ -146,9 +157,10 @@ export function createProgressiveRenderer(renderer: WebGLRenderer, scene: Scene,
         const start = performance.now()
         accumulatedSamples = 0
         const adaptive = enabled && options.motionSampling !== false
-        if (adaptive && motionBudget.samples === 2 && allocate()) {
-          for (const [index, offset] of motionOffsets.entries()) renderSample(offset[0], offset[1], index)
-          lastMode = 'motion-2'
+        const count = motionBudget.samples
+        if (adaptive && count !== 1 && allocate()) {
+          for (const [index, offset] of motionOffsets[count].entries()) renderSample(offset[0], offset[1], index)
+          lastMode = count === 4 ? 'motion-4' : 'motion-2'
         } else lastMode = 'direct'
         present(); outputFrames++
         motionBudget.observe(now, performance.now() - start, adaptive && !!sample)

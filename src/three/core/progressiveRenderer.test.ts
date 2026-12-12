@@ -174,15 +174,43 @@ it('restores a custom view and projection after moving samples and after a faile
   rendering.dispose()
 })
 
-it('uses one scene pass without the capability, above the memory cap, or with detail disabled', () => {
-  for (const scenario of ['no-float', 'oversize', 'disabled']) {
-    const { renderer, rendering, scene } = harness(scenario !== 'no-float', true)
+it('keeps high quality within capability, memory, model and diagnostic limits', () => {
+  for (const scenario of ['no-float', 'oversize', 'disabled', 'motion-off']) {
+    const { renderer, rendering, scene } = harness(scenario !== 'no-float', scenario !== 'motion-off')
     if (scenario === 'oversize') renderer.getDrawingBufferSize = v => v.set(4000, 2000)
+    rendering.setMotionQuality('high')
+    expect(rendering.supportsMotionQuality()).toBe(scenario === 'disabled')
     rendering.setEnabled(scenario !== 'disabled'); rendering.render(0)
     expect(renderer.render.mock.calls.filter(args => args[0] === scene)).toHaveLength(1)
     expect(renderer.copyFramebufferToTexture).not.toHaveBeenCalled()
     rendering.dispose()
   }
+})
+
+it('changes only the next moving pose, preserving the settled image and full PNG in every mode', () => {
+  const { rendering, renderer, scene } = harness(true, true)
+  const weights: number[] = []
+  renderer.render.mockImplementation(object => {
+    if (object !== scene && object.material?.transparent === false) weights.push(object.material.uniforms.weight.value)
+  })
+  rendering.setEnabled(true)
+  rendering.prepareCapture()
+  let now = 0
+  for (const [quality, passes] of [['high', 4], ['eco', 1], ['balanced', 2]] as const) {
+    const before = rendering.stats.scenePasses
+    rendering.setMotionQuality(quality)
+    rendering.render(now += 16)
+    expect(rendering.stats.scenePasses).toBe(before)
+    expect(rendering.samples).toBe(16)
+    rendering.invalidate(false)
+    rendering.render(now += 16)
+    expect(rendering.stats.scenePasses - before).toBe(passes)
+    if (passes !== 1) expect(weights.at(-1)).toBe(16 / passes)
+    rendering.prepareCapture()
+    expect(rendering.stats.scenePasses - before - passes).toBe(16)
+    expect(weights.at(-1)).toBe(1)
+  }
+  rendering.dispose()
 })
 
 it('caps a long drag at two passes and drops to one without reusing the moving sum', () => {

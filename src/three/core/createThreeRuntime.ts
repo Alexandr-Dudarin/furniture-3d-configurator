@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { createProgressiveRenderer } from './progressiveRenderer'
+import type { MotionQuality } from '../../configurator/motionQuality'
 import { createFurnitureFraming } from './furnitureFraming'
 import { createCameraClearance } from './cameraClearance'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
@@ -12,6 +13,8 @@ type Vector3Tuple =
   ]
 
 export type ThreeRuntimeOptions = {
+  onMotionQualitySupport?: (supported: boolean) => void
+
   background?:
     THREE.ColorRepresentation
 
@@ -49,6 +52,7 @@ export type ThreeRuntime = {
   invalidate: () => void
 
   setDetailRefinement: (enabled: boolean) => void
+  setMotionQuality: (quality: MotionQuality) => void
 
   capturePng: () => Promise<Blob>
 
@@ -240,7 +244,11 @@ export function createThreeRuntime(
     rendering.invalidate(false)
   }
   controls.addEventListener('change', cameraChanged)
-  const contextRestored = () => rendering.resize()
+  const reportMotionSupport = () => options.onMotionQualitySupport?.(rendering.supportsMotionQuality())
+  const contextRestored = () => {
+    rendering.resize()
+    reportMotionSupport()
+  }
   renderer.domElement.addEventListener('webglcontextrestored', contextRestored)
 
   const resize =
@@ -277,6 +285,7 @@ export function createThreeRuntime(
           2,
         ),
       )
+      reportMotionSupport()
     }
 
   const resizeObserver =
@@ -394,6 +403,7 @@ export function createThreeRuntime(
     capturePng,
     invalidate: () => rendering.invalidate(),
     setDetailRefinement: rendering.setEnabled,
+    setMotionQuality: rendering.setMotionQuality,
     scene,
     camera,
     renderer,

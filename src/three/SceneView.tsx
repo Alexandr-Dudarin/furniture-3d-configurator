@@ -1,11 +1,13 @@
 import { wardrobeSectionCount } from '../configurator/wardrobeAssembly/arrangement'
 import type { PngExportStore } from '../configurator/pngExportStore'
-import { useContext, useEffect, useRef, useSyncExternalStore } from 'react'
+import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Scene } from 'three'
 import { getFurnitureDefinition, getFurnitureDefinitions } from '../configurator/furnitureRegistry'
 import type { FurnitureMotionStore } from '../configurator/furnitureMotionStore'
 import type { ConfiguratorStore } from '../configurator/configuratorStore'
 import { ViewerStatus } from '../components/ViewerStatus'
+import { MotionQualityControl } from '../components/MotionQualityControl'
+import { readMotionQuality, saveMotionQuality } from '../configurator/motionQuality'
 import { createThreeRuntime } from './core/createThreeRuntime'
 import { combineFurnitureFrames } from './core/furnitureFraming'
 import { createSceneEnvironment } from './core/createSceneEnvironment'
@@ -30,10 +32,12 @@ export default function SceneView({ store, furnitureView, motionStore, pngExport
   const runtimeRef = useRef<ReturnType<typeof createThreeRuntime> | null>(null)
   const anisotropyRef = useRef(1)
   const previousWardrobeCount = useRef(0)
+  const [quality, setQuality] = useState(readMotionQuality)
+  const [qualitySupported, setQualitySupported] = useState(false)
 
   useEffect(() => {
     if (!containerRef.current) return
-    const runtime = createThreeRuntime(containerRef.current)
+    const runtime = createThreeRuntime(containerRef.current, { onMotionQualitySupport: setQualitySupported })
     let environment: ReturnType<typeof createSceneEnvironment>
     try {
       environment = createSceneEnvironment(runtime.scene, runtime.renderer)
@@ -53,6 +57,10 @@ export default function SceneView({ store, furnitureView, motionStore, pngExport
       disposeFurnitureSourceCache()
     }
   }, [])
+
+  useEffect(() => {
+    runtimeRef.current?.setMotionQuality(quality)
+  }, [quality])
 
   const selectedHeight = session.models[session.selectedModelId].dimensions.height
   const sectionCount = wardrobeSectionCount(session.wardrobe)
@@ -83,16 +91,20 @@ export default function SceneView({ store, furnitureView, motionStore, pngExport
   const assembly = useTableAssemblyScene(sceneRef, anisotropyRef, store, session.mode === 'builder', session.assembly)
   const wardrobe = useWardrobeAssemblyScene(runtimeRef, anisotropyRef, store, session.mode === 'wardrobe', session.wardrobe, motionStore, pickerRef)
   const preview = session.mode === 'wardrobe' ? wardrobe : session.mode === 'builder' ? assembly : catalog
+  const definition = getFurnitureDefinition(session.selectedModelId)
+  const style = session.models[session.selectedModelId].facadeStyle ?? definition.facades?.defaultStyle
+  const detail = session.mode === 'wardrobe'
+    ? session.wardrobe.sections.some(section => [section.drawers?.facadeStyle, section.doors?.facadeStyle]
+        .some(value => value === 'fluted' || value === 'fluted-wide'))
+    : session.mode === 'catalog' && !!definition.facades &&
+      (style === 'fluted' || style === 'fluted-wide' || style === 'fluted-sides' || style === 'diagonal' ||
+        style === 'herringbone' || style === 'herringbone-wide' || style === 'diamonds' || style === 'original')
   useEffect(() => {
-    const definition = getFurnitureDefinition(session.selectedModelId)
-    const style = session.models[session.selectedModelId].facadeStyle ?? definition.facades?.defaultStyle
-    const detail = session.mode === 'wardrobe' && session.wardrobe.sections.some(section => [section.drawers?.facadeStyle, section.doors?.facadeStyle].some(style => style === 'fluted' || style === 'fluted-wide')) || session.mode === 'catalog' && !!definition.facades &&
-      (style === 'fluted' || style === 'fluted-wide' || style === 'fluted-sides' || style === 'diagonal' || style === 'herringbone' || style === 'herringbone-wide' || style === 'diamonds' || style === 'original')
     runtimeRef.current?.setDetailRefinement(detail)
     // Session edits can change geometry immediately; async finish/model readiness
     // invalidates again once resources arrive. Both catalog and builder use this.
     runtimeRef.current?.invalidate()
-  }, [session, furnitureView, preview.ready, preview.loading, preview.error])
+  }, [detail, session, furnitureView, preview.ready, preview.loading, preview.error])
   useEffect(() => {
     const runtime = runtimeRef.current
     if (!runtime || !preview.ready) return
@@ -103,6 +115,12 @@ export default function SceneView({ store, furnitureView, motionStore, pngExport
   }, [pngExport, preview.ready, session, store, furnitureView])
   return <>
     <div className="scene-canvas" ref={containerRef} aria-label="3D-просмотр мебели" aria-busy={preview.loading} />
+    {detail && qualitySupported && !preview.loading && !preview.error && (
+      <MotionQualityControl value={quality} onChange={next => {
+        setQuality(next)
+        saveMotionQuality(next)
+      }} />
+    )}
     {navigation && session.mode === 'wardrobe' && !preview.loading && !preview.error && (
       <WardrobeSelectionTools navigation={navigation} configuration={session.wardrobe}
         runtimeRef={runtimeRef} pickerRef={pickerRef} />

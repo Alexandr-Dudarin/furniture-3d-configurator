@@ -1,15 +1,30 @@
+import type { MotionQuality } from '../../configurator/motionQuality'
+
 // Spatial samples belong to ONE camera/content state. Never reuse a previous
 // animation frame: doors, highlights and silhouettes must not leave trails.
-export const motionOffsets = [[-.25, -.25], [.25, .25]] as const
+export const motionOffsets = {
+  2: [[-.25, -.25], [.25, .25]],
+  4: [[-.375, -.125], [-.125, .375], [.125, -.375], [.375, .125]],
+} as const
 
 /** Conservative frame-cadence heuristic, not a GPU timer or a device benchmark. */
 export function createMotionSamplingBudget() {
-  let samples: 1 | 2 = 2
+  let quality: MotionQuality = 'balanced'
+  let samples: 1 | 2 | 4 = 2
   let previous: number | null = null, fast = 0, cooldownUntil = 0
   let intervals = 0, intervalSum = 0, frames = 0, cpuSum = 0
   const slowFrames: number[] = []
 
   return {
+    setQuality(next: MotionQuality) {
+      if (next === quality) return
+      quality = next
+      samples = next === 'eco' ? 1 : next === 'high' ? 4 : 2
+      previous = null
+      slowFrames.length = 0
+      fast = 0
+      cooldownUntil = 0
+    },
     observe(now: number, submissionMs: number, adaptive = true) {
       frames++; cpuSum += Math.max(0, submissionMs)
       const interval = previous === null ? 0 : now - previous
@@ -21,7 +36,7 @@ export function createMotionSamplingBudget() {
         return
       }
       intervals++; intervalSum += interval
-      if (!adaptive) return
+      if (!adaptive || quality !== 'balanced') return
       if (samples === 1) {
         fast = interval < 19 && submissionMs < 8 ? fast + 1 : 0
         return
@@ -46,7 +61,7 @@ export function createMotionSamplingBudget() {
     // Never increase the cost of a continuous drag. Wait for the renderer's
     // settled pose, not just a single frame without an input event.
     settle(now: number) {
-      if (samples === 1 && fast >= 90 && now >= cooldownUntil) {
+      if (quality === 'balanced' && samples === 1 && fast >= 90 && now >= cooldownUntil) {
         samples = 2
         fast = 0
       }
@@ -54,7 +69,7 @@ export function createMotionSamplingBudget() {
     get samples() { return samples },
     get stats() {
       return {
-        samples, movingFrames: frames,
+        quality, samples, movingFrames: frames,
         meanMovingFrameMs: intervals ? intervalSum / intervals : null,
         meanSubmissionMs: frames ? cpuSum / frames : null,
       }

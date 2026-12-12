@@ -35,11 +35,28 @@ describe('moving quality budget', () => {
     expect(b.samples).toBe(2)
     b.observe(20000, 300); expect(b.samples).toBe(2)
   })
-  it('uses centred distinct phases on both axes without moving the average image', () => {
+  it('keeps explicit choices stable across stalls and pauses, and restores adaptive mode on request', () => {
+    const b = createMotionSamplingBudget()
+    b.setQuality('high')
+    for (let i = 0; i < 10; i++) b.observe(i * 35, 18)
+    expect(b.samples).toBe(4)
+    b.setQuality('eco')
+    for (let i = 0; i < 180; i++) b.observe(500 + i * 16, 3)
+    b.pause()
+    b.settle(4000)
+    expect(b.samples).toBe(1)
+    b.setQuality('balanced')
+    expect(b.samples).toBe(2)
+    for (let i = 0; i < 5; i++) b.observe(5000 + i * 33, 3)
+    expect(b.samples).toBe(1)
+  })
+
+  it.each([2, 4] as const)('centres all %i phases on both axes without moving the average image', count => {
+    const offsets = motionOffsets[count]
     for (const axis of [0, 1]) {
-      expect(motionOffsets.reduce((s, p) => s + p[axis], 0)).toBe(0)
-      expect(new Set(motionOffsets.map(p => p[axis])).size).toBe(motionOffsets.length)
-      expect(motionOffsets.every(p => Math.abs(p[axis]) < .5)).toBe(true)
+      expect(offsets.reduce((s, p) => s + p[axis], 0)).toBe(0)
+      expect(new Set(offsets.map(p => p[axis])).size).toBe(count)
+      expect(offsets.every(p => Math.abs(p[axis]) < .5)).toBe(true)
     }
   })
 })
