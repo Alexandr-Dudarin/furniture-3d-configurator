@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { useState } from 'react'
+import { useLayoutEffect, useState, type ComponentProps } from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { createFurnitureMotionStore } from '../configurator/furnitureMotionStore'
@@ -8,7 +8,13 @@ import {
   updateWardrobeAssembly,
   wardrobeSectionFinish,
 } from '../configurator/wardrobeAssembly/state'
-import { WardrobeAssemblyControls } from './WardrobeAssemblyControls'
+import { WardrobeAssemblyControls as Controls } from './WardrobeAssemblyControls'
+import { useWardrobeNavigation } from './wardrobe/useWardrobeNavigation'
+
+function WardrobeAssemblyControls(props: Omit<ComponentProps<typeof Controls>, 'navigation'>) {
+  const navigation = useWardrobeNavigation(props.configuration)
+  return <Controls {...props} navigation={navigation} />
+}
 
 // jsdom does not implement dialog display or scrolling. Keep the real panel,
 // controls and configuration reducer; substitute only these browser methods.
@@ -53,7 +59,7 @@ function mountPanel(initial = createDefaultWardrobe()) {
   const motionStore = createFurnitureMotionStore()
   function Harness() {
     const [configuration, setConfiguration] = useState(initial)
-    current = configuration
+    useLayoutEffect(() => { current = configuration }, [configuration])
     return (
       <WardrobeAssemblyControls
         configuration={configuration}
@@ -101,6 +107,28 @@ function chooseOption(label: string, option: string) {
 }
 
 describe('wardrobe panel interactions', () => {
+  it('steps through sections and corners without reordering and returns to the current card', () => {
+    const initial = updateWardrobeAssembly(createDefaultWardrobe(), { type: 'set-arrangement', kind: 'u' })
+    const panel = mountPanel(initial)
+    chooseSection(2)
+    settings('Наполнение')
+    const next = screen.getByRole('button', { name: 'Следующий модуль' })
+    fireEvent.click(next)
+    expect(screen.getByRole('heading', { name: /Секция 3 ·/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Наполнение', pressed: true })).toBeTruthy()
+    fireEvent.click(next)
+    fireEvent.click(next)
+    expect(screen.getByRole('heading', { name: 'Угол 2: правый' })).toBeTruthy()
+    expect(next.hasAttribute('disabled')).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Предыдущий модуль' }))
+    const list = section('Выбор модуля', false)
+    fireEvent.click(screen.getByRole('button', { name: 'К списку' }))
+    expect(list.open).toBe(true)
+    expect(document.activeElement).toBe(within(list).getByRole('button', { pressed: true }))
+    expect(document.activeElement?.textContent).toContain('Угол 1')
+    expect(panel.configuration()).toBe(initial)
+  })
+
   it('edits the selected section and keeps its identity when it is moved', () => {
     const panel = mountPanel()
     chooseSection(2)

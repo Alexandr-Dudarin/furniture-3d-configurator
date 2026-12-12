@@ -22,7 +22,8 @@
   width: var(--panel-width);
   min-height: 0;
   padding: 0;
-  overflow: hidden;
+  /* Keep focus/scrollIntoView inside the settings scroller, not the whole panel. */
+  overflow: clip;
   color: #1e293b;
   background: #fff;
   border: 1px solid #e3e8ee;

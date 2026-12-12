@@ -75,29 +75,67 @@
   font-size: 12px;
 }
 .wardrobe-selected-context {
-  padding: 13px 14px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   margin: 16px 0 8px;
-  border-left: 3px solid #1767ca;
-  border-radius: 0 9px 9px 0;
-  background: #f1f6fd;
-}
-.wardrobe-selected-context > span {
-  color: #586b82;
-  font-size: 11px;
+  padding: 4px 5px 4px 10px;
+  border-radius: 9px;
+  background: #edf4fe;
 }
 .wardrobe-selected-context h3 {
-  margin: 4px 0;
-  font-size: 16px;
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.wardrobe-assembly-controls .wardrobe-selected-context h3 {
+  scroll-margin-top: 84px;
 }
 .wardrobe-selected-context h3:focus-visible {
   outline: 2px solid #1767ca;
   outline-offset: 3px;
 }
-.wardrobe-selected-context p {
-  margin: 0;
-  color: #4a5c73;
+.wardrobe-selected-context [role='group'] {
+  display: flex;
+  gap: 3px;
+}
+.wardrobe-selected-context button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  min-width: 42px;
+  padding: 0 5px;
+  background: white;
+  border: 1px solid #d3e0f1;
+  border-radius: 7px;
+  color: #155fb9;
+  font: inherit;
   font-size: 12px;
-  line-height: 1.5;
+  cursor: pointer;
+}
+.wardrobe-selected-context .wardrobe-module-list {
+  border-color: transparent;
+  background: transparent;
+}
+.wardrobe-selected-context button:hover:not(:disabled) {
+  background: #dceaff;
+}
+.wardrobe-selected-context button:disabled {
+  opacity: .42;
+  cursor: default;
+}
+.wardrobe-selected-context svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-width: 1.6;
 }
 .wardrobe-editor-navigation {
   display: grid;
@@ -133,7 +171,11 @@
 }
 @media (max-width: 700px) {
   .wardrobe-scope-navigation {
-    top: 0;
+    position: static;
+  }
+  .wardrobe-assembly-controls :is(button, input, summary, [tabindex]),
+  .wardrobe-assembly-controls .wardrobe-selected-context h3 {
+    scroll-margin-top: 20px;
   }
   .wardrobe-assembly-controls .wardrobe-sections {
     max-height: 180px;

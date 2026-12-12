@@ -1,6 +1,6 @@
 import { wardrobeSectionCount } from '../configurator/wardrobeAssembly/arrangement'
 import type { PngExportStore } from '../configurator/pngExportStore'
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useContext, useEffect, useRef, useSyncExternalStore } from 'react'
 import type { Scene } from 'three'
 import { getFurnitureDefinition, getFurnitureDefinitions } from '../configurator/furnitureRegistry'
 import type { FurnitureMotionStore } from '../configurator/furnitureMotionStore'
@@ -14,6 +14,8 @@ import { disposeFurnitureSourceCache } from './furniture/model'
 import { useCatalogScene } from './furniture/useCatalogScene'
 import type { FurnitureView } from './furniture/furniturePresentation'
 import { useTableAssemblyScene } from './tableAssembly/useTableAssemblyScene'
+import { WardrobeSceneNavigation } from '../components/wardrobe/useWardrobeNavigation'
+import { WardrobeSelectionTools } from './wardrobeAssembly/WardrobeSelectionTools'
 import { useWardrobeAssemblyScene } from './wardrobeAssembly/useWardrobeAssemblyScene'
 import { wardrobeClosedBounds } from '../configurator/wardrobeAssembly/state'
 
@@ -21,6 +23,8 @@ const wardrobeFrame = combineFurnitureFrames(getFurnitureDefinitions().filter(mo
 
 export default function SceneView({ store, furnitureView, motionStore, pngExport, wardrobeViewRevision = 0 }: { wardrobeViewRevision?: number; pngExport: PngExportStore; store: ConfiguratorStore; furnitureView: FurnitureView; motionStore: FurnitureMotionStore }) {
   const { session } = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  const navigation = useContext(WardrobeSceneNavigation)
+  const pickerRef = useRef<((id: string) => void) | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<Scene | null>(null)
   const runtimeRef = useRef<ReturnType<typeof createThreeRuntime> | null>(null)
@@ -77,7 +81,7 @@ export default function SceneView({ store, furnitureView, motionStore, pngExport
 
   const catalog = useCatalogScene(runtimeRef, anisotropyRef, store, session, furnitureView, motionStore)
   const assembly = useTableAssemblyScene(sceneRef, anisotropyRef, store, session.mode === 'builder', session.assembly)
-  const wardrobe = useWardrobeAssemblyScene(runtimeRef, anisotropyRef, store, session.mode === 'wardrobe', session.wardrobe, motionStore)
+  const wardrobe = useWardrobeAssemblyScene(runtimeRef, anisotropyRef, store, session.mode === 'wardrobe', session.wardrobe, motionStore, pickerRef)
   const preview = session.mode === 'wardrobe' ? wardrobe : session.mode === 'builder' ? assembly : catalog
   useEffect(() => {
     const definition = getFurnitureDefinition(session.selectedModelId)
@@ -99,6 +103,10 @@ export default function SceneView({ store, furnitureView, motionStore, pngExport
   }, [pngExport, preview.ready, session, store, furnitureView])
   return <>
     <div className="scene-canvas" ref={containerRef} aria-label="3D-просмотр мебели" aria-busy={preview.loading} />
+    {navigation && session.mode === 'wardrobe' && !preview.loading && !preview.error && (
+      <WardrobeSelectionTools navigation={navigation} configuration={session.wardrobe}
+        runtimeRef={runtimeRef} pickerRef={pickerRef} />
+    )}
     {preview.error
       ? <ViewerStatus message={preview.error} onRetry={preview.retry} />
       : preview.loading && <ViewerStatus message="Загружаем модель и материалы…" />}

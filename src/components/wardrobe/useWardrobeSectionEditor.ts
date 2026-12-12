@@ -17,13 +17,9 @@ type PendingUpdate = {
 export function useWardrobeSectionEditor(
   configuration: WardrobeAssemblyConfiguration,
   onAction: (action: WardrobeAssemblyAction) => void,
+  selected: WardrobeSection,
 ) {
-  const [selectedId, select] = useState(configuration.sections[0].id)
   const [pendingUpdate, setPendingUpdate] = useState<PendingUpdate | null>(null)
-  const selected =
-    configuration.sections.find((section) => section.id === selectedId) ?? configuration.sections[0]
-  const index = configuration.sections.indexOf(selected)
-
   // A restored/replaced section invalidates its old preview even if its ID is
   // unchanged. Confirmation must never apply to a different source object.
   const pending =
@@ -52,5 +48,5 @@ export function useWardrobeSectionEditor(
     }
   }
 
-  return { selected, index, select, pending, update, cancel, confirm }
+  return { pending, update, cancel, confirm }
 }

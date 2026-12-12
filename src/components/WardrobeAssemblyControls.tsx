@@ -4,11 +4,8 @@ import type {
   WardrobeAssemblyAction,
   WardrobeAssemblyConfiguration,
 } from '../configurator/wardrobeAssembly/state'
-import {
-  ARM_LABELS,
-  wardrobeArmAt,
-  wardrobePlacement,
-} from '../configurator/wardrobeAssembly/arrangement'
+import type { WardrobeNavigation } from './wardrobe/useWardrobeNavigation'
+import { WardrobeModuleNavigator } from './wardrobe/WardrobeModuleNavigator'
 import { ConfigurationSection } from './ConfigurationSection'
 import { WardrobeArrangementControls } from './WardrobeArrangementControls'
 import { WardrobeDoorControls } from './WardrobeDoorControls'
@@ -27,6 +24,7 @@ import { useWardrobeSectionEditor } from './wardrobe/useWardrobeSectionEditor'
 import './wardrobe/wardrobePanel.css'
 
 type Props = {
+  navigation: WardrobeNavigation
   motionStore: FurnitureMotionStore
   configuration: WardrobeAssemblyConfiguration
   onAction: (action: WardrobeAssemblyAction) => void
@@ -39,41 +37,25 @@ const GROUPS = [
   { id: 'materials', label: 'Материалы' },
 ] as const
 
-export function WardrobeAssemblyControls({ configuration, onAction, onFrame, motionStore }: Props) {
-  const { selected, index, select, pending, update, cancel, confirm } = useWardrobeSectionEditor(
-    configuration,
-    onAction,
-  )
-  const [scope, setScope] = useState<'assembly' | 'modules'>('assembly')
+export function WardrobeAssemblyControls({ configuration, onAction, onFrame, motionStore, navigation }: Props) {
+  const { selected, index, scope, setScope, corner, cornerTitle, moduleId, openModule, selectModule } = navigation
+  const { pending, update, cancel, confirm } = useWardrobeSectionEditor(configuration, onAction, selected)
   const [group, setGroup] = useState<(typeof GROUPS)[number]['id']>('dimensions')
-  const [cornerId, setCornerId] = useState<string | null>(null)
-  const navigation = useRef<HTMLDivElement>(null)
-  const editorHeading = useRef<HTMLHeadingElement>(null)
+  const scopeNav = useRef<HTMLDivElement>(null)
+  const currentCard = useRef<HTMLButtonElement>(null)
   const materialsButton = useRef<HTMLButtonElement>(null)
-  const corner = wardrobePlacement(configuration).corners.find((item) => item.id === cornerId)
-  // A removed corner must not become selected again when the shape is restored.
-  if (cornerId && !corner) setCornerId(null)
-  const selectModule = (id: string) => {
-    setScope('modules')
-    if (id.startsWith('corner-')) setCornerId(id)
-    else {
-      setCornerId(null)
-      select(id)
-    }
+  const showList = () => {
+    const card = currentCard.current
+    if (!card) return
+    const list = card.closest('details')
+    if (list) list.open = true
+    card.focus({ preventScroll: true })
+    card.scrollIntoView({ block: 'center' })
   }
   const showMaterials = () => {
     setGroup('materials')
     materialsButton.current?.focus()
   }
-  const cornerTitle =
-    configuration.arrangement?.kind === 'u'
-      ? cornerId === 'corner-2'
-        ? 'Угол 2: правый'
-        : 'Угол 1: левый'
-      : 'Угловой модуль'
-  const moduleTitle = corner
-    ? cornerTitle
-    : `Секция ${index + 1}${configuration.arrangement ? ` · сторона ${ARM_LABELS[wardrobeArmAt(configuration, index)]}` : ''}`
   return (
     <div className="wardrobe-assembly-controls">
       {pending && (
@@ -87,7 +69,7 @@ export function WardrobeAssemblyControls({ configuration, onAction, onFrame, mot
       )}
       <WardrobeAssemblyOverview configuration={configuration} onFrame={onFrame} />
       <div
-        ref={navigation}
+        ref={scopeNav}
         className="wardrobe-scope-navigation"
         role="group"
         aria-label="Область настройки гардеробной"
@@ -104,7 +86,7 @@ export function WardrobeAssemblyControls({ configuration, onAction, onFrame, mot
             aria-pressed={scope === item.id}
             onClick={() => {
               setScope(item.id)
-              requestAnimationFrame(() => navigation.current?.scrollIntoView({ block: 'start' }))
+              requestAnimationFrame(() => scopeNav.current?.scrollIntoView({ block: 'start' }))
             }}
           >
             {item.label}
@@ -114,17 +96,7 @@ export function WardrobeAssemblyControls({ configuration, onAction, onFrame, mot
       <div hidden={scope !== 'assembly'} role="region" aria-label="Настройки всей сборки">
         <p className="wardrobe-scope-hint">Форма, расположение сторон и общие материалы.</p>
         <WardrobeArrangementControls configuration={configuration} onAction={onAction} />
-        <WardrobePlan
-          configuration={configuration}
-          selectedId={cornerId ?? selected.id}
-          onSelect={(id) => {
-            selectModule(id)
-            requestAnimationFrame(() => {
-              editorHeading.current?.focus({ preventScroll: true })
-              editorHeading.current?.scrollIntoView({ block: 'nearest' })
-            })
-          }}
-        />
+        <WardrobePlan configuration={configuration} selectedId={moduleId} onSelect={openModule} />
         <WardrobeCommonMaterials configuration={configuration} onAction={onAction} />
       </div>
       <div hidden={scope !== 'modules'} role="region" aria-label="Настройки секций и углов">
@@ -133,16 +105,12 @@ export function WardrobeAssemblyControls({ configuration, onAction, onFrame, mot
           selected={selected}
           index={index}
           selectedCornerId={corner?.id}
+          currentCard={currentCard}
+          onEdit={openModule}
           onSelect={selectModule}
           onAction={onAction}
         />
-        <div className="wardrobe-selected-context">
-          <span>Выбранный модуль</span>
-          <h3 ref={editorHeading} tabIndex={-1}>
-            {moduleTitle}
-          </h3>
-          <p>Настройки ниже меняют только {corner ? 'этот угол' : 'эту секцию'}.</p>
-        </div>
+        <WardrobeModuleNavigator navigation={navigation} onShowList={showList} />
         {corner && (
           <WardrobeCornerControls
             key={corner.id}

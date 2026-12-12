@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { FurnitureMotionStore } from '../../configurator/furnitureMotionStore'
 import { bindFurnitureInteraction } from '../furniture/furnitureInteraction'
+import { wardrobeInteraction, type ModulePicker } from './wardrobeInteraction'
 import { configureWardrobeStudio } from './wardrobeStudio'
 import type { ConfiguratorStore } from '../../configurator/configuratorStore'
 import { wardrobeClosedBounds, type WardrobeAssemblyConfiguration } from '../../configurator/wardrobeAssembly/state'
 import type { ThreeRuntime } from '../core/createThreeRuntime'
 import type { WardrobeAssembly } from './wardrobeAssembly'
 
-export function useWardrobeAssemblyScene(runtimeRef: RefObject<ThreeRuntime | null>, anisotropyRef: RefObject<number>, store: ConfiguratorStore, enabled: boolean, configuration: WardrobeAssemblyConfiguration, motionStore: FurnitureMotionStore) {
+export function useWardrobeAssemblyScene(runtimeRef: RefObject<ThreeRuntime | null>, anisotropyRef: RefObject<number>, store: ConfiguratorStore, enabled: boolean, configuration: WardrobeAssemblyConfiguration, motionStore: FurnitureMotionStore, pickerRef: ModulePicker) {
   const studio = useRef<ReturnType<typeof configureWardrobeStudio> | null>(null)
   const active = useRef<WardrobeAssembly | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -46,7 +47,7 @@ export function useWardrobeAssemblyScene(runtimeRef: RefObject<ThreeRuntime | nu
         stopPreference = () => preference.removeEventListener('change', updatePreference)
         binding = motionStore.attach('wardrobe-assembly', motion, motion.getStates())
         stopFrames = runtime.addFrameListener(motion.update)
-        stopInteraction = bindFurnitureInteraction(runtime.renderer.domElement, runtime.camera, assembly.group, motion)
+        stopInteraction = bindFurnitureInteraction(runtime.renderer.domElement, runtime.camera, assembly.group, wardrobeInteraction(motion, pickerRef))
         active.current = assembly
         runtime.scene.add(assembly.group)
         stopCamera = runtime.attachCameraObstacles(assembly.getCameraObstacles)
@@ -69,7 +70,7 @@ export function useWardrobeAssemblyScene(runtimeRef: RefObject<ThreeRuntime | nu
       restoreStudio()
       runtime.invalidate()
     }
-  }, [enabled, token, runtimeRef, anisotropyRef, store, motionStore])
+  }, [enabled, token, runtimeRef, anisotropyRef, store, motionStore, pickerRef])
 
   useEffect(() => {
     const current = active.current

@@ -1,3 +1,4 @@
+import type { RefObject } from 'react'
 import { ConfigurationSection } from '../ConfigurationSection'
 import { formatWardrobeCm as cm } from './format'
 import type {
@@ -25,6 +26,8 @@ type Props = {
   selected: WardrobeSection
   index: number
   selectedCornerId?: string
+  currentCard: RefObject<HTMLButtonElement | null>
+  onEdit: (id: string) => void
   onSelect: (id: string) => void
   onAction: (action: WardrobeAssemblyAction) => void
 }
@@ -33,6 +36,8 @@ export function WardrobeSectionList({
   selected,
   index,
   selectedCornerId,
+  currentCard,
+  onEdit,
   onSelect,
   onAction,
 }: Props) {
@@ -54,7 +59,8 @@ export function WardrobeSectionList({
             key={section.id}
             type="button"
             aria-pressed={!selectedCornerId && selected.id === section.id}
-            onClick={() => onSelect(section.id)}
+            ref={!selectedCornerId && selected.id === section.id ? currentCard : null}
+            onClick={() => onEdit(section.id)}
           >
             <svg viewBox="0 0 56 72" aria-hidden="true">
               <path d="M8 68V5h40v63M8 64h40" fill="none" stroke="currentColor" strokeWidth="2" />
@@ -96,7 +102,8 @@ export function WardrobeSectionList({
             key={corner.id}
             type="button"
             aria-pressed={selectedCornerId === corner.id}
-            onClick={() => onSelect(corner.id)}
+            ref={selectedCornerId === corner.id ? currentCard : null}
+            onClick={() => onEdit(corner.id)}
           >
             <svg viewBox="0 0 56 72" aria-hidden="true">
               <path d="M8 60V12h40v26L26 60Z" fill="none" stroke="currentColor" strokeWidth="2" />
@@ -154,7 +161,7 @@ export function WardrobeSectionList({
               disabled={armCount === 1}
               aria-label={`Удалить секцию ${index + 1}`}
               onClick={() => {
-                onSelect(configuration.sections[Math.max(0, index - 1)].id)
+                onSelect(configuration.sections[index === range.start ? index + 1 : index - 1].id)
                 onAction({ type: 'remove-section', id: selected.id })
               }}
             >

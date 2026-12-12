@@ -17,7 +17,7 @@ export function ConfiguratorWorkspace({ mode, title, onModeChange, persistence, 
   onModeChange: (mode: Mode) => void
   persistence: ConfiguratorSnapshot['persistence']
   notice: string | null
-  viewer: ReactNode
+  viewer: ReactNode | ((editing: boolean) => ReactNode)
   settings: ReactNode
   save: ReactNode
 }) {
@@ -37,6 +37,16 @@ export function ConfiguratorWorkspace({ mode, title, onModeChange, persistence, 
     if (scroll.current) scroll.current.scrollTop = positions.current.get(positionKey) ?? 0
   }, [positionKey, size])
 
+  // The side panel has no collapse button. Restore it when rotating a phone.
+  useLayoutEffect(() => {
+    if (size !== 'collapsed' || !window.matchMedia) return
+    const sidePanel = window.matchMedia('(min-width: 701px), (min-width: 560px) and (max-height: 500px)')
+    const restore = () => { if (sidePanel.matches) setSize(previousSize.current) }
+    restore()
+    sidePanel.addEventListener('change', restore)
+    return () => sidePanel.removeEventListener('change', restore)
+  }, [size])
+
   const showPage = (next: Page) => {
     rememberPosition()
     setPage(next)
@@ -50,7 +60,7 @@ export function ConfiguratorWorkspace({ mode, title, onModeChange, persistence, 
     }
   }
   return <div className="app configurator-workspace" data-panel-size={size}>
-    {viewer}
+    {typeof viewer === 'function' ? viewer(page === 'settings' && size !== 'collapsed') : viewer}
     <aside className="configuration-panel" aria-label="Панель конструктора">
       <div className="workspace-mobile-toolbar">
         <span className="workspace-mobile-title" title={title}>{title}</span>

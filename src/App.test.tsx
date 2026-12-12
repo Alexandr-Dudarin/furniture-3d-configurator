@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { useEffect, useSyncExternalStore } from 'react'
+import { useContext, useEffect, useSyncExternalStore } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ConfiguratorStore } from './configurator/configuratorStore'
 import type { PngExportStore } from './configurator/pngExportStore'
 import { CONFIGURATION_STORAGE_KEY, createDefaultSession, readSharedConfiguration } from './configurator/savedConfiguration'
+import { WardrobeSceneNavigation } from './components/wardrobe/useWardrobeNavigation'
 import App from './App'
 
 const scene = vi.hoisted(() => ({ mount: vi.fn(), unmount: vi.fn(), capture: vi.fn() }))
@@ -14,7 +15,12 @@ vi.mock('./components/FurnitureViewer', () => ({
     const { session } = useSyncExternalStore(store.subscribe, store.getSnapshot)
     useEffect(() => { scene.mount(); return () => { scene.unmount() } }, [])
     useEffect(() => pngExport.attach({ session, capture: scene.capture }), [pngExport, session])
-    return <div className="viewer" />
+    const navigation = useContext(WardrobeSceneNavigation)
+    return <div className="viewer">
+      {navigation && <button type="button" onClick={() => navigation.openModule('section-2')}>
+        3D: выбрать вторую секцию
+      </button>}
+    </div>
   },
 }))
 
@@ -31,6 +37,25 @@ beforeEach(() => {
   window.localStorage.setItem(CONFIGURATION_STORAGE_KEY, JSON.stringify({ ...createDefaultSession(), mode: 'wardrobe' }))
 })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+it('links the 3D pick to the correct editor without saving navigation or remounting the scene', async () => {
+  render(<App />)
+  const saved = window.localStorage.getItem(CONFIGURATION_STORAGE_KEY)
+  const pick = { name: '3D: выбрать вторую секцию' }
+  fireEvent.click(screen.getByRole('button', pick))
+  const heading = screen.getByRole('heading', { name: 'Секция 2' })
+  await new Promise(resolve => requestAnimationFrame(resolve))
+  expect(document.activeElement).toBe(heading)
+  expect(screen.getByText('Секция 2: размеры')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Сохранить и поделиться' }))
+  expect(screen.queryByRole('button', pick)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Настройки' }))
+  expect(screen.getByRole('heading', { name: 'Секция 2' })).toBe(heading)
+  fireEvent.click(screen.getByRole('button', { name: 'Скрыть панель и показать модель' }))
+  expect(screen.queryByRole('button', pick)).toBeNull()
+  expect(scene.mount).toHaveBeenCalledTimes(1)
+  expect(window.localStorage.getItem(CONFIGURATION_STORAGE_KEY)).toBe(saved)
+})
 
 it('keeps the selected section, edited width and open settings while sharing the current configuration', async () => {
   const clipboard = vi.fn().mockResolvedValue(undefined)

@@ -6,6 +6,7 @@ import { getFurnitureDefinition, getFurnitureDefinitions } from './configurator/
 import { SizeControl } from './components/assembly/SizeControl'
 import { FinishPicker } from './components/assembly/FinishPicker'
 import { TableAssemblyControls } from './components/TableAssemblyControls'
+import { useWardrobeNavigation, WardrobeSceneNavigation } from './components/wardrobe/useWardrobeNavigation'
 import { WardrobeAssemblyControls } from './components/WardrobeAssemblyControls'
 import { FurnitureViewer } from './components/FurnitureViewer'
 import { FurnitureViewControl } from './components/FurnitureViewControl'
@@ -21,6 +22,7 @@ const categories = [{ id: 'tables', label: 'Столы' }, { id: 'wardrobes', la
 
 function App() {
   const { store, session, persistence, notice } = useConfigurator()
+  const navigation = useWardrobeNavigation(session.wardrobe)
   const [pngExport] = useState(createPngExportStore)
   const [motionStore] = useState(createFurnitureMotionStore)
   const [wardrobeViewRevision, setWardrobeViewRevision] = useState(0)
@@ -43,10 +45,12 @@ function App() {
 
   return <ConfiguratorWorkspace mode={session.mode} title={title} persistence={persistence} notice={notice}
     onModeChange={mode => store.dispatch({ type: 'set-mode', mode })}
-    viewer={<FurnitureViewer pngExport={pngExport} store={store} furnitureView={furnitureView}
-      motionStore={motionStore} wardrobeViewRevision={wardrobeViewRevision} />}
+    viewer={editing => <WardrobeSceneNavigation.Provider value={editing && session.mode === 'wardrobe' ? navigation : null}>
+      <FurnitureViewer pngExport={pngExport} store={store} furnitureView={furnitureView}
+      motionStore={motionStore} wardrobeViewRevision={wardrobeViewRevision} />
+    </WardrobeSceneNavigation.Provider>}
     settings={
-        session.mode === 'wardrobe' ? <WardrobeAssemblyControls configuration={session.wardrobe} motionStore={motionStore}
+        session.mode === 'wardrobe' ? <WardrobeAssemblyControls navigation={navigation} configuration={session.wardrobe} motionStore={motionStore}
           onFrame={() => setWardrobeViewRevision(value => value + 1)}
           onAction={action => store.dispatch({ type: 'wardrobe-action', action })} /> : session.mode === 'builder' ? (
           <>

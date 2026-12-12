@@ -40,6 +40,8 @@ export type ThreeRuntime = {
 
   framing: ReturnType<typeof createFurnitureFraming>
 
+  addCameraListener: (listener: () => void) => () => void
+
   addFrameListener: (listener: (deltaSeconds: number) => boolean | void) => () => void
 
   attachCameraObstacles: (provider: () => readonly THREE.Box3[]) => () => void
@@ -230,7 +232,13 @@ export function createThreeRuntime(
     }
   }
   if (debugParams?.get('renderStats') === '1') debugWindow.furnitureRenderStats = readStats
-  const cameraChanged = () => rendering.invalidate(false)
+  // DOM overlays need the final pose, after both orbit damping and obstacle correction.
+  const cameraListeners = new Set<() => void>()
+  let cameraDirty = false
+  const cameraChanged = () => {
+    cameraDirty = true
+    rendering.invalidate(false)
+  }
   controls.addEventListener('change', cameraChanged)
   const contextRestored = () => rendering.resize()
   renderer.domElement.addEventListener('webglcontextrestored', contextRestored)
@@ -255,6 +263,7 @@ export function createThreeRuntime(
 
       camera.updateProjectionMatrix()
       framing.resize()
+      cameraDirty = true
 
       rendering.resize()
       renderer.setSize(
@@ -306,8 +315,12 @@ export function createThreeRuntime(
       lastFrameTime = now
       frameListeners.forEach(listener => { if (listener(deltaSeconds)) rendering.invalidate() })
       controls.update()
-      if (clearance.update()) rendering.invalidate(false)
+      if (clearance.update()) cameraChanged()
 
+      if (cameraDirty) {
+        cameraDirty = false
+        cameraListeners.forEach(listener => listener())
+      }
       rendering.render(now)
 
       animationFrameId =
@@ -332,6 +345,7 @@ export function createThreeRuntime(
 
       disposed = true
       frameListeners.clear()
+      cameraListeners.clear()
 
       cancelAnimationFrame(
         animationFrameId,
@@ -366,7 +380,7 @@ export function createThreeRuntime(
     // Render and request the snapshot in the same task. No permanent
     // preserveDrawingBuffer cost, camera changes or UI layers in the image.
     try {
-      if (clearance.update()) rendering.invalidate(false)
+      if (clearance.update()) cameraChanged()
       rendering.prepareCapture()
       if (renderer.getContext().isContextLost()) throw new Error('3D preview unavailable')
       renderer.domElement.toBlob(blob => {
@@ -385,6 +399,10 @@ export function createThreeRuntime(
     renderer,
     controls,
     framing,
+    addCameraListener(listener) {
+      cameraListeners.add(listener)
+      return () => { cameraListeners.delete(listener) }
+    },
     addFrameListener,
     attachCameraObstacles: clearance.attach,
     dispose,
