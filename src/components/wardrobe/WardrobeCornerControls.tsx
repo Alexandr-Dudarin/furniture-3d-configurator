@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import type { CornerPlacement } from '../../configurator/wardrobeAssembly/arrangement'
+import { cornerFilling, type CornerRod } from '../../configurator/wardrobeAssembly/cornerRods'
 import {
   BODY_FINISHES,
   SECTION_DIMENSIONS,
   previewCornerUpdate,
+  wardrobeCanHaveRod,
   wardrobeFreeSpaceBelow,
+  wardrobeRodY,
   wardrobeShelfLimit,
   wardrobeFillingLabel,
   type WardrobeAssemblyAction,
@@ -16,8 +19,10 @@ import { SizeControl } from '../assembly/SizeControl'
 import { FinishPicker } from '../assembly/FinishPicker'
 import { CustomSelect } from '../ui/CustomSelect/CustomSelect'
 import { formatWardrobeCm as cm } from './format'
+import { CornerRodPicker } from './CornerRodPicker'
+import { shelfOptions } from './shelfOptions'
 
-type CornerChange = { height: number } | { shelves: number }
+type CornerChange = { height: number } | { shelves: number } | { rod: CornerRod | undefined }
 
 export function WardrobeCornerControls({
   c,
@@ -35,7 +40,7 @@ export function WardrobeCornerControls({
     patch: CornerChange
   } | null>(null)
   const cornerId = corner.id === 'corner-2' ? 'corner-2' : 'corner-1'
-  const filling = { ...corner, rod: false }
+  const filling = { ...cornerFilling(corner), id: corner.id }
   const update = (patch: CornerChange) => {
     if (previewCornerUpdate(corner, patch).needsConfirmation) {
       setPending({ source: c, patch })
@@ -54,7 +59,7 @@ export function WardrobeCornerControls({
     >
       <p className="assembly-summary">
         Открытый модуль с диагональным входом около 70 см. Размеры угла подстраиваются под глубину соседних
-        сторон. Сейчас в углу доступны полки, без дверей, штанги и ящиков.
+        сторон.
       </p>
       <SizeControl
         name={`Высота: ${title.toLowerCase()}`}
@@ -62,15 +67,25 @@ export function WardrobeCornerControls({
         config={SECTION_DIMENSIONS.height}
         onChange={(height) => update({ height })}
       />
+      {wardrobeCanHaveRod(corner.height) ? (
+        <label className="wardrobe-toggle">
+          <input
+            type="checkbox"
+            checked={filling.rod}
+            onChange={(e) => update({ rod: e.target.checked ? 'diagonal' : undefined })}
+          />
+          Штанга для одежды
+        </label>
+      ) : (
+        <p className="assembly-summary">Штанга доступна при высоте угла от 150 см.</p>
+      )}
+      <CornerRodPicker corner={corner} onChange={(rod) => update({ rod })} />
       <div className="assembly-field">
-        <span>Полки углового модуля</span>
+        <span>{corner.rod ? 'Полки со штангой' : 'Полки углового модуля'}</span>
         <CustomSelect
           ariaLabel={`Полки: ${title.toLowerCase()}`}
           value={String(corner.shelves)}
-          options={Array.from({ length: wardrobeShelfLimit(corner.height, false) + 1 }, (_, i) => ({
-            value: String(i),
-            label: i ? String(i) : 'Без полок',
-          }))}
+          options={shelfOptions(wardrobeShelfLimit(corner.height, filling.rod), filling.rod)}
           onChange={(value) => update({ shelves: Number(value) })}
         />
       </div>
@@ -78,8 +93,10 @@ export function WardrobeCornerControls({
         <div className="assembly-notice" role="alert">
           <p>
             Высота угла: {cm(preview.corner.height)} см. Полок: {preview.corner.shelves}.
-            {preview.removed > 0 && ` Уберём сверху: ${preview.removed} шт.`}
+            {preview.removed > 0 && ` Будет убрано полок: ${preview.removed}.`}
           </p>
+          {preview.lostRod && <p>При высоте ниже 150 см штанга будет удалена.</p>}
+          {'rod' in patch && patch.rod && <p>{wardrobeFillingLabel(cornerFilling(preview.corner))}.</p>}
           {preview.reset ? (
             <p>
               Для такого количества полок не хватает места с шагом 5 см. Полки распределятся равномерно,
@@ -92,7 +109,13 @@ export function WardrobeCornerControls({
               </p>
             ))
           )}
-          <p>{'height' in patch ? 'Уменьшить высоту угла?' : 'Изменить количество полок?'}</p>
+          <p>
+            {'height' in patch
+              ? 'Уменьшить высоту угла?'
+              : 'rod' in patch
+                ? 'Добавить штангу?'
+                : 'Изменить количество полок?'}
+          </p>
           <div className="wardrobe-section-actions">
             <button
               type="button"
@@ -109,12 +132,14 @@ export function WardrobeCornerControls({
           </div>
         </div>
       )}
-      {corner.shelves > 0 && (
+      {(corner.shelves > 0 || filling.rod) && (
         <>
           <p className="assembly-summary">
-            {corner.layout
-              ? 'Минимальный просвет между поверхностями — 20 см.'
-              : `Полки распределены равномерно. Каждый просвет — около ${cm(wardrobeFreeSpaceBelow(filling, 0))} см.`}
+            {filling.rod
+              ? `Ось штанги — ${cm(wardrobeRodY(filling))} см от пола. Минимум — 120 см, свободное место под штангой — от 60 см.`
+              : corner.layout
+                ? 'Минимальный просвет между поверхностями — 20 см.'
+                : `Полки распределены равномерно. Каждый просвет — около ${cm(wardrobeFreeSpaceBelow(filling, 0))} см.`}
           </p>
           <WardrobeFillingPositions section={filling} onAction={onAction} />
         </>

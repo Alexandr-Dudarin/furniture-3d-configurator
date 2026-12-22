@@ -217,8 +217,11 @@ export function wardrobeGeometryKey(configuration: WardrobeAssemblyConfiguration
       a.split,
       a.corner.height,
       a.corner.shelves,
-      a.corner.layout?.shelves,
-      a.kind === 'u' && [a.secondSplit, a.secondCorner.height, a.secondCorner.shelves, a.secondCorner.layout?.shelves],
+      a.corner.rod,
+      a.corner.layout,
+      a.kind === 'u' && [
+        a.secondSplit, a.secondCorner.height, a.secondCorner.shelves, a.secondCorner.rod, a.secondCorner.layout,
+      ],
     ],
     configuration.sections.map(({ id, width, height, depth, shelves, rod, layout, drawers, doors }) => [
       id,

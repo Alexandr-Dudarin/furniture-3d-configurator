@@ -484,6 +484,39 @@ describe('wardrobe panel interactions', () => {
     expect(screen.queryByRole('checkbox', { name: 'Настроить высоты вручную' })).toBeNull()
   })
 
+  it('confirms displaced shelves and removal of a corner rail, but not a change of direction', () => {
+    const initial = updateWardrobeAssembly(createDefaultWardrobe(), { type: 'set-arrangement', kind: 'u' })
+    const panel = mountPanel(initial)
+    fireEvent.click(screen.getByRole('button', { name: 'Выбрать угол 2' }))
+    const rod = screen.getByRole('checkbox', { name: 'Штанга для одежды' })
+    fireEvent.click(rod)
+    expect(screen.getByRole('alert').textContent).toContain('Будет убрано полок: 2')
+    fireEvent.click(screen.getByRole('button', { name: 'Отмена' }))
+    expect(panel.configuration()).toBe(initial)
+    fireEvent.click(rod)
+    fireEvent.click(screen.getByRole('button', { name: 'Применить' }))
+    expect(screen.getByRole('radio', { name: 'По диагонали', checked: true })).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: 'Вдоль В' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Настроить высоты вручную' }))
+    fireEvent.change(screen.getByRole('slider', { name: 'Ось штанги' }), { target: { value: '1.6' } })
+    const before = panel.configuration()
+    expect(before.arrangement).toMatchObject({
+      corner: initial.arrangement!.corner,
+      secondCorner: { rod: 'side', shelves: 2, layout: { rod: 1.6 } },
+    })
+    const height = screen.getByRole('slider', { name: 'Высота: угол 2: правый' })
+    fireEvent.change(height, { target: { value: '1.4' } })
+    expect(screen.getByRole('alert').textContent).toContain('штанга будет удалена')
+    fireEvent.click(screen.getByRole('button', { name: 'Отмена' }))
+    expect(panel.configuration()).toBe(before)
+    fireEvent.change(height, { target: { value: '1.4' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Уменьшить' }))
+    expect(screen.queryByRole('checkbox', { name: 'Штанга для одежды' })).toBeNull()
+    fireEvent.change(height, { target: { value: '1.5' } })
+    expect(screen.getByRole('checkbox', { name: 'Штанга для одежды', checked: false })).toBeTruthy()
+  })
+
   it('can pin an inherited color by selecting the already checked swatch', () => {
     const panel = mountPanel()
     chooseSection(1)

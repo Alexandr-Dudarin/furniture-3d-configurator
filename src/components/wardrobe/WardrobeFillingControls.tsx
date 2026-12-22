@@ -1,3 +1,4 @@
+import { shelfOptions } from './shelfOptions'
 import { ConfigurationSection } from '../ConfigurationSection'
 import {
   wardrobeSectionShelfLimit,
@@ -38,17 +39,7 @@ export function WardrobeFillingControls({ selected, update }: Props) {
               ? 'Полки со штангой в выбранной секции'
               : 'Количество полок в выбранной секции'
           }
-          options={Array.from({ length: shelfLimit + 1 }, (_, i) => ({
-            value: String(i),
-            label:
-              i === 0
-                ? 'Без полок'
-                : selected.rod
-                  ? i === 1
-                    ? 'Полка сверху'
-                    : 'Полки сверху и снизу'
-                  : String(i),
-          }))}
+          options={shelfOptions(shelfLimit, selected.rod)}
           onChange={(value) => update({ shelves: Number(value) })}
         />
       </div>

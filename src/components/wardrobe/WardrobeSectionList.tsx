@@ -119,6 +119,7 @@ export function WardrobeSectionList({
                   ? `Полок: ${corner.shelves}`
                   : 'Без полок'}
             </span>
+            {corner.rod && <span>Штанга</span>}
             {corner.bodyFinish && <span className="wardrobe-own-finish">Свой материал</span>}
           </button>
         ))}

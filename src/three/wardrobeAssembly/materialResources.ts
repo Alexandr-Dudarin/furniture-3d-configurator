@@ -52,8 +52,10 @@ export function createMaterialResources(options: {
           wardrobeSectionFinish(configuration, section, 'hardwareFinish'),
         )
     }
-    for (const corner of wardrobePlacement(configuration).corners)
+    for (const corner of wardrobePlacement(configuration).corners) {
       selected.set(bindingKey(corner.id, 'body'), corner.bodyFinish ?? configuration.bodyFinish)
+      if (corner.rod) selected.set(bindingKey(corner.id, 'hardware'), configuration.hardwareFinish)
+    }
     if (selected.size === bindings.size && [...selected].every(([key, id]) => bindings.get(key) === id))
       return
     const needed = new Set(selected.values())
