@@ -8,6 +8,7 @@ import {
 } from './layout'
 import { normalizeCorner, normalizeWardrobeSection, normalizeWardrobeDimension } from './normalization'
 import type { WardrobeCorner } from './arrangement'
+import { cornerFilling } from './cornerRods'
 import type { WardrobeSection } from './types'
 
 export function previewCornerUpdate(
@@ -15,19 +16,20 @@ export function previewCornerUpdate(
   patch: Partial<Omit<WardrobeCorner, 'layout'>>,
 ) {
   const corner = normalizeCorner({ ...current, ...patch, layout: undefined })
-  const before = { ...current, rod: false }
-  if (current.layout && corner.shelves) {
+  const before = cornerFilling(current)
+  if (current.layout && (corner.shelves || corner.rod)) {
     // Keep the shelf count if only the 5 cm grid is too tight. Switching
     // back to even spacing requires explicit confirmation below.
-    const layout = fitWardrobeLayoutChange(before, { ...corner, rod: false })
+    const layout = fitWardrobeLayoutChange(before, cornerFilling(corner))
     if (layout) corner.layout = layout
   }
-  const adjustments = wardrobeLayoutAdjustments(before, { ...corner, rod: false })
+  const adjustments = wardrobeLayoutAdjustments(before, cornerFilling(corner))
   const reset = !!current.layout && corner.shelves > 0 && !corner.layout
   const removed = Math.max(0, current.shelves - corner.shelves)
-  const needsConfirmation = reset || adjustments.length > 0 ||
-    (removed > 0 && (!!current.layout || corner.height < current.height))
-  return { corner, adjustments, reset, removed, needsConfirmation }
+  const lostRod = !!current.rod && !corner.rod && corner.height < current.height
+  const needsConfirmation = lostRod || reset || adjustments.length > 0 ||
+    (removed > 0 && (!!current.layout || corner.height < current.height || (!current.rod && !!corner.rod)))
+  return { corner, adjustments, reset, removed, lostRod, needsConfirmation }
 }
 
 export function previewWardrobeSectionUpdate(

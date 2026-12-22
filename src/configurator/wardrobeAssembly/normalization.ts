@@ -7,6 +7,7 @@ import {
 } from './arrangement'
 import { SECTION_DIMENSIONS, BODY_FINISHES, HARDWARE_FINISHES, MAX_SECTIONS } from './constants'
 import { normalizeWardrobeDoors } from './doors'
+import { isCornerRod } from './cornerRods'
 import { isWardrobeDrawerFacade } from './drawerFacades'
 import { isWardrobeDrawerHandle } from './drawerHandles'
 import {
@@ -130,15 +131,17 @@ export function normalizeCorner(input: unknown): WardrobeCorner {
   const height = normalizeWardrobeDimension(corner.height, SECTION_DIMENSIONS.height)
   const requested =
     typeof corner.shelves === 'number' && Number.isFinite(corner.shelves) ? Math.round(corner.shelves) : 4
-  const shelves = Math.max(0, Math.min(wardrobeShelfLimit(height, false), requested))
+  const rod = wardrobeCanHaveRod(height) && isCornerRod(corner.rod) ? corner.rod : undefined
+  const shelves = Math.max(0, Math.min(wardrobeShelfLimit(height, !!rod), requested))
   const layout = readWardrobeLayout(corner.layout)
   return {
     height,
     shelves,
+    ...(rod ? { rod } : {}),
     ...(typeof corner.bodyFinish === 'string' && BODY_FINISHES.includes(corner.bodyFinish)
       ? { bodyFinish: corner.bodyFinish }
       : {}),
-    ...(shelves && layout && isValidWardrobeLayout({ height, shelves, rod: false }, layout)
+    ...((shelves || rod) && layout && isValidWardrobeLayout({ height, shelves, rod: !!rod }, layout)
       ? { layout }
       : {}),
   }
@@ -238,7 +241,7 @@ export function wardrobeAdjustmentNotice(input: unknown, normalized: WardrobeAss
     normalized.arrangement &&
     (raw.sections.length > limit || !sameInput(raw.arrangement, normalized.arrangement))
   )
-    return 'Угловая компоновка скорректирована: до 21 секции вместе с углами, минимум одна обычная секция на каждой стороне. Проверьте размеры и наполнение углов.'
+    return 'Угловая компоновка скорректирована: до 21 секции вместе с углами, минимум одна обычная секция на каждой стороне. Проверьте размеры углов, полки и штанги. Штанга доступна при высоте угла от 150 см.'
   if (raw.sections.length > limit)
     return `В прямой сборке допускается до ${MAX_SECTIONS} секций. Из загруженного варианта оставлены первые ${MAX_SECTIONS}; проверьте состав сборки.`
   if (

@@ -192,7 +192,13 @@ export function wardrobeLayoutTargets(current: WardrobeFilling, next: WardrobeFi
   const old = current.layout ?? automaticLayout(current), defaults = automaticLayout(next)
   let shelves = [...old.shelves]
   if (current.rod && !next.rod) shelves.sort((a, b) => a - b)
-  else if (!current.rod && next.rod) shelves = shelves.length ? [shelves.at(-1)!] : []
+  else if (!current.rod && next.rod && shelves.length) {
+    // Hanging bays store the upper shelf first. Keep both outer shelves if
+    // the new bay accepts a lower one as well.
+    shelves = next.shelves === 2 && shelves.length > 1
+      ? [shelves.at(-1)!, shelves[0]]
+      : [shelves.at(-1)!]
+  }
   if (!next.rod && next.shelves > shelves.length) {
     const inserted = insertShelves(next, shelves)
     if (inserted) return { shelves: inserted }

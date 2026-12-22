@@ -8,6 +8,7 @@ import {
   SECOND_CORNER_ID,
 } from './arrangement'
 import { SECTION_PRESETS, MAX_SECTIONS, BODY_FINISHES, HARDWARE_FINISHES } from './constants'
+import { cornerFilling } from './cornerRods'
 import {
   MIN_ROD_SECTION_HEIGHT,
   fitWardrobeLayout,
@@ -98,7 +99,7 @@ export function updateWardrobeAssembly(
       }
   } else if (
     action.type === 'update-corner' ||
-    ((action.type === 'move-shelf' || action.type === 'set-layout-mode') &&
+    ((action.type === 'move-shelf' || action.type === 'move-rod' || action.type === 'set-layout-mode') &&
       (action.id === CORNER_ID || action.id === SECOND_CORNER_ID))
   ) {
     const a = current.arrangement
@@ -112,7 +113,7 @@ export function updateWardrobeAssembly(
       if (preview.needsConfirmation && !action.confirmFillingChange) return current
       corner = preview.corner
     } else {
-      const layout = editedLayout({ ...old, rod: false }, action)
+      const layout = editedLayout(cornerFilling(old), action)
       if (layout === old.layout) return current
       corner = normalizeCorner({ ...old, layout })
     }

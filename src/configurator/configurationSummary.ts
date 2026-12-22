@@ -1,4 +1,5 @@
-import { wardrobeAisleWidth } from './wardrobeAssembly/state'
+import { wardrobeAisleWidth, wardrobeRodY } from './wardrobeAssembly/state'
+import { cornerFilling, cornerRodLabel } from './wardrobeAssembly/cornerRods'
 import { wardrobePlacement, wardrobeSectionCount, wardrobeArmAt, ARM_LABELS } from './wardrobeAssembly/arrangement'
 import { wardrobeDoorsLabel, wardrobeDoorWidth } from './wardrobeAssembly/doors'
 import { getWardrobeDrawerFacade } from './wardrobeAssembly/drawerFacades'
@@ -28,7 +29,14 @@ export function getConfigurationSummary(session: ConfiguratorSession): Configura
         const label = config.arrangement?.kind === 'u' ? `Угол ${i + 1}: ${i ? 'правый' : 'левый'}` : 'Угловой модуль'
         return [
           { label, value: `${size(p.width, 'см')} × ${size(p.height, 'см')} × ${size(p.depth, 'см')} · открытый · полок: ${p.shelves} · ${getMaterialFinish(p.bodyFinish ?? config.bodyFinish).label}` },
-          ...(p.layout ? [{ label: `${label}: низ полок от пола`, value: p.layout.shelves.map(y => size(y, 'см')).join('; ') }] : []),
+          ...(p.rod ? [{
+            label: `${label}: штанга`,
+            value: `${cornerRodLabel(p.rod, p.id)} · ось от пола: ${size(wardrobeRodY(cornerFilling(p)), 'см')} · ${getMaterialFinish(config.hardwareFinish).label}`,
+          }] : []),
+          ...(p.layout && p.shelves ? [{
+            label: `${label}: низ полок от пола`,
+            value: [...p.layout.shelves].sort((a, b) => a - b).map(y => size(y, 'см')).join('; '),
+          }] : []),
         ]
       }),
       ...(config.arrangement?.kind === 'u' ? [{ label: 'Проход между боковыми секциями (всё закрыто)', value: `Не меньше ${size(wardrobeAisleWidth(config)!, 'см')} · с учётом фасадов и ручек` }] : []),

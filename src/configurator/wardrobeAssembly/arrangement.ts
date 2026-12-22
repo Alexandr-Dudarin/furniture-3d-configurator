@@ -1,4 +1,6 @@
 import type { WardrobeAssemblyConfiguration } from './types'
+import type { WardrobeLayout } from './layout'
+import type { CornerRod } from './cornerRods'
 import { MAX_SECTIONS } from './constants'
 
 export const MAX_CORNER_SECTIONS = 21
@@ -9,7 +11,8 @@ export const CORNER_RETURN = .5
 export type WardrobeCorner = {
   height: number
   shelves: number
-  layout?: { shelves: number[] }
+  rod?: CornerRod
+  layout?: WardrobeLayout
   bodyFinish?: string
 }
 export type WardrobeArrangement =
