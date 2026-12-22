@@ -24,7 +24,13 @@ export function getConfigurationSummary(session: ConfiguratorSession): Configura
       { label: 'Максимальная высота', value: size(bounds.height, 'см') },
       { label: config.arrangement ? 'Размер по второй стене' : 'Максимальная глубина корпуса', value: size(wardrobeBounds(config).depth, 'см') },
       { label: 'Глубина сборки с дверями и ручками (всё закрыто)', value: size(bounds.depth, 'см') },
-      ...wardrobePlacement(config).corners.map((p, i) => ({ label: config.arrangement?.kind === 'u' ? `Угол ${i + 1}: ${i ? 'правый' : 'левый'}` : 'Угловой модуль', value: `${size(p.width, 'см')} × ${size(p.height, 'см')} × ${size(p.depth, 'см')} · открытый · полок: ${p.shelves} · ${getMaterialFinish(p.bodyFinish ?? config.bodyFinish).label}` })),
+      ...wardrobePlacement(config).corners.flatMap((p, i) => {
+        const label = config.arrangement?.kind === 'u' ? `Угол ${i + 1}: ${i ? 'правый' : 'левый'}` : 'Угловой модуль'
+        return [
+          { label, value: `${size(p.width, 'см')} × ${size(p.height, 'см')} × ${size(p.depth, 'см')} · открытый · полок: ${p.shelves} · ${getMaterialFinish(p.bodyFinish ?? config.bodyFinish).label}` },
+          ...(p.layout ? [{ label: `${label}: низ полок от пола`, value: p.layout.shelves.map(y => size(y, 'см')).join('; ') }] : []),
+        ]
+      }),
       ...(config.arrangement?.kind === 'u' ? [{ label: 'Проход между боковыми секциями (всё закрыто)', value: `Не меньше ${size(wardrobeAisleWidth(config)!, 'см')} · с учётом фасадов и ручек` }] : []),
       ...config.sections.map((section, index) => ({ label: `Секция ${index + 1}`, value: `${config.arrangement ? `Сторона ${ARM_LABELS[wardrobeArmAt(config, index)]} · ` : ''}${wardrobeDoorsLabel(section.doors)} · ${Math.round(section.width * 100)} × ${Math.round(section.height * 100)} × ${Math.round(section.depth * 100)} см (корпус) · ${wardrobeFillingLabel(section)}${section.rod && section.depth < .5 ? ' · торцевая штанга' : ''}` })),
       { label: 'Общий материал корпуса', value: getMaterialFinish(config.bodyFinish).label },

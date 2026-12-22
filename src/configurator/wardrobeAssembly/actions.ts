@@ -4,12 +4,15 @@ import {
   wardrobeArmRanges,
   wardrobeArmAt,
   MAX_CORNER_SECTIONS,
+  CORNER_ID,
+  SECOND_CORNER_ID,
 } from './arrangement'
 import { SECTION_PRESETS, MAX_SECTIONS, BODY_FINISHES, HARDWARE_FINISHES } from './constants'
 import {
   MIN_ROD_SECTION_HEIGHT,
   fitWardrobeLayout,
   isValidWardrobeLayout,
+  type WardrobeFilling,
   type WardrobeLayout,
 } from './layout'
 import {
@@ -18,8 +21,27 @@ import {
   normalizeCorner,
   normalizeArrangement,
 } from './normalization'
-import { previewWardrobeSectionUpdate, wardrobeSectionNeedsConfirmation } from './sectionUpdates'
+import { previewCornerUpdate, previewWardrobeSectionUpdate, wardrobeSectionNeedsConfirmation } from './sectionUpdates'
 import type { WardrobeAssemblyAction, WardrobeAssemblyConfiguration } from './types'
+
+type LayoutAction = Extract<WardrobeAssemblyAction, { type: 'set-layout-mode' | 'move-shelf' | 'move-rod' }>
+
+function editedLayout(item: WardrobeFilling, action: LayoutAction): WardrobeLayout | undefined {
+  if (action.type === 'set-layout-mode') {
+    if (!action.manual) return undefined
+    return item.layout ?? fitWardrobeLayout(item) ?? undefined
+  }
+  if (!item.layout || !Number.isFinite(action.height)) return item.layout
+  const layout = { ...item.layout, shelves: [...item.layout.shelves] }
+  if (action.type === 'move-rod') {
+    if (!item.rod) return item.layout
+    layout.rod = action.height
+  } else {
+    if (!Number.isInteger(action.index) || action.index < 0 || action.index >= item.shelves) return item.layout
+    layout.shelves[action.index] = action.height
+  }
+  return isValidWardrobeLayout(item, layout) ? layout : item.layout
+}
 
 export function updateWardrobeAssembly(
   current: WardrobeAssemblyConfiguration,
@@ -74,14 +96,26 @@ export function updateWardrobeAssembly(
         ...current,
         arrangement: normalizeArrangement({ ...a, split: action.count }, current.sections),
       }
-  } else if (action.type === 'update-corner' && current.arrangement) {
-    const a = current.arrangement,
-      second = action.cornerId === 'corner-2'
-    if (second && a.kind !== 'u') return current
+  } else if (
+    action.type === 'update-corner' ||
+    ((action.type === 'move-shelf' || action.type === 'set-layout-mode') &&
+      (action.id === CORNER_ID || action.id === SECOND_CORNER_ID))
+  ) {
+    const a = current.arrangement
+    const id = action.type === 'update-corner' ? action.cornerId ?? CORNER_ID : action.id
+    const second = id === SECOND_CORNER_ID
+    if (!a || (second ? a.kind !== 'u' : id !== CORNER_ID)) return current
     const old = second && a.kind === 'u' ? a.secondCorner : a.corner
-    const corner = normalizeCorner({ ...old, ...action.patch })
-    if (corner.height < old.height && corner.shelves < old.shelves && !action.confirmFillingChange)
-      return current
+    let corner
+    if (action.type === 'update-corner') {
+      const preview = previewCornerUpdate(old, action.patch)
+      if (preview.needsConfirmation && !action.confirmFillingChange) return current
+      corner = preview.corner
+    } else {
+      const layout = editedLayout({ ...old, rod: false }, action)
+      if (layout === old.layout) return current
+      corner = normalizeCorner({ ...old, layout })
+    }
     next = {
       ...current,
       arrangement: second && a.kind === 'u' ? { ...a, secondCorner: corner } : { ...a, corner },
@@ -160,22 +194,9 @@ export function updateWardrobeAssembly(
       ...current,
       sections: current.sections.map((item) => {
         if (item.id !== action.id) return item
-        if (action.type === 'set-layout-mode') {
-          if (!action.manual) return normalizeWardrobeSection({ ...item, layout: undefined }, item.id)
-          if (item.layout) return item
-          const layout = fitWardrobeLayout(item)
-          return layout ? { ...item, layout } : item
-        }
-        if (!item.layout || !Number.isFinite(action.height)) return item
-        const layout: WardrobeLayout = { ...item.layout, shelves: [...item.layout.shelves] }
-        if (action.type === 'move-rod') {
-          if (!item.rod) return item
-          layout.rod = action.height
-        } else {
-          if (!Number.isInteger(action.index) || action.index < 0 || action.index >= item.shelves) return item
-          layout.shelves[action.index] = action.height
-        }
-        return isValidWardrobeLayout(item, layout) ? { ...item, layout } : item
+        const layout = editedLayout(item, action)
+        if (layout === item.layout) return item
+        return layout ? { ...item, layout } : normalizeWardrobeSection({ ...item, layout }, item.id)
       }),
     }
   } else if (action.type === 'set-wardrobe-finish') {

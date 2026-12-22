@@ -6,7 +6,12 @@ export const CORNER_ID = 'corner-1'
 export const SECOND_CORNER_ID = 'corner-2'
 // Two 50 cm returns provide a 70.7 cm diagonal opening before board reveals.
 export const CORNER_RETURN = .5
-export type WardrobeCorner = { height: number; shelves: number; bodyFinish?: string }
+export type WardrobeCorner = {
+  height: number
+  shelves: number
+  layout?: { shelves: number[] }
+  bodyFinish?: string
+}
 export type WardrobeArrangement =
   | { kind: 'l'; side: 'left' | 'right'; split: number; corner: WardrobeCorner }
   | { kind: 'u'; side?: never; split: number; secondSplit: number; corner: WardrobeCorner; secondCorner: WardrobeCorner }

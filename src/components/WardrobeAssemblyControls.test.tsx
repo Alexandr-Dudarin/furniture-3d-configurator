@@ -454,6 +454,36 @@ describe('wardrobe panel interactions', () => {
     expect(a.corner).toEqual(initial.arrangement!.corner)
     expect(panel.configuration().sections).toEqual(initial.sections)
   })
+  it('edits clearances in one corner and asks before moving shelves or losing the manual grid', () => {
+    let c = updateWardrobeAssembly(createDefaultWardrobe(), { type: 'set-arrangement', kind: 'u' })
+    c = updateWardrobeAssembly(c, { type: 'update-corner', patch: { shelves: 3 } })
+    const panel = mountPanel(c)
+    fireEvent.click(screen.getByRole('button', { name: 'Выбрать угол 1' }))
+    const manual = screen.getByRole('checkbox', { name: 'Настроить высоты вручную' }) as HTMLInputElement
+    fireEvent.click(manual)
+    const set = (name: string, value: string) =>
+      fireEvent.change(screen.getByRole('slider', { name }), { target: { value } })
+    set('Полка 1', '.3')
+    set('Полка 2', '1')
+    set('Полка 3', '1.6')
+    for (const gap of ['21,4', '68,4', '58,4', '56,8']) {
+      expect(screen.getByText(new RegExp(` ${gap} см`))).toBeTruthy()
+    }
+    const original = panel.configuration()
+    set('Высота: угол 1: левый', '1.6')
+    expect(screen.getByRole('alert').textContent).toContain('160 → 135 см')
+    fireEvent.click(screen.getByRole('button', { name: 'Отмена' }))
+    expect(panel.configuration()).toBe(original)
+    set('Высота: угол 1: левый', '1')
+    expect(screen.getByRole('alert').textContent).toContain('равномерно')
+    fireEvent.click(screen.getByRole('button', { name: 'Уменьшить' }))
+    expect(manual.disabled).toBe(true)
+    expect(manual.checked).toBe(false)
+    expect(panel.configuration().arrangement!.corner).toEqual({ height: 1, shelves: 3 })
+    chooseOption('Полки: угол 1: левый', 'Без полок')
+    expect(screen.queryByRole('checkbox', { name: 'Настроить высоты вручную' })).toBeNull()
+  })
+
   it('can pin an inherited color by selecting the already checked swatch', () => {
     const panel = mountPanel()
     chooseSection(1)

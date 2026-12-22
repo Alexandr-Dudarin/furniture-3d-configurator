@@ -13,6 +13,7 @@ import {
   DRAWER_HEIGHTS,
   wardrobeDrawerLimit,
   fitWardrobeLayout,
+  isValidWardrobeLayout,
   readWardrobeLayout,
   wardrobeCanHaveRod,
   wardrobeShelfLimit,
@@ -129,11 +130,16 @@ export function normalizeCorner(input: unknown): WardrobeCorner {
   const height = normalizeWardrobeDimension(corner.height, SECTION_DIMENSIONS.height)
   const requested =
     typeof corner.shelves === 'number' && Number.isFinite(corner.shelves) ? Math.round(corner.shelves) : 4
+  const shelves = Math.max(0, Math.min(wardrobeShelfLimit(height, false), requested))
+  const layout = readWardrobeLayout(corner.layout)
   return {
     height,
-    shelves: Math.max(0, Math.min(wardrobeShelfLimit(height, false), requested)),
+    shelves,
     ...(typeof corner.bodyFinish === 'string' && BODY_FINISHES.includes(corner.bodyFinish)
       ? { bodyFinish: corner.bodyFinish }
+      : {}),
+    ...(shelves && layout && isValidWardrobeLayout({ height, shelves, rod: false }, layout)
+      ? { layout }
       : {}),
   }
 }

@@ -23,6 +23,7 @@ export {
   wardrobeAdjustmentNotice,
 } from './normalization'
 export {
+  previewCornerUpdate,
   previewWardrobeSectionUpdate,
   wardrobeHeightNeedsConfirmation,
   wardrobeSectionNeedsConfirmation,

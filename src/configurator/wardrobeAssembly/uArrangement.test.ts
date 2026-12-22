@@ -81,7 +81,7 @@ it('places three disjoint inward-facing runs, fits two joined corners and accoun
   expect(wardrobeAisleWidth(createDefaultWardrobe())).toBeNull()
 })
 it('roundtrips a fully configured 21-section U in storage/URL and describes both corners, all arms and aisle', () => {
-  const wardrobe = normalizeWardrobeAssembly({ arrangement: { kind: 'u', split: 7, secondSplit: 13, corner: { height: 2.8, shelves: 6, bodyFinish: 'oak-natural' }, secondCorner: { height: .8, shelves: 2, bodyFinish: 'board-muted-green' } },
+  const wardrobe = normalizeWardrobeAssembly({ arrangement: { kind: 'u', split: 7, secondSplit: 13, corner: { height: 2.8, shelves: 6, layout: { shelves: [.3, .65, .9, 1.4, 2.15, 2.45] }, bodyFinish: 'oak-natural' }, secondCorner: { height: .8, shelves: 2, layout: { shelves: [.3, .55] }, bodyFinish: 'board-muted-green' } },
     sections: Array.from({ length: 19 }, (_, i) => ({ id: `section-${i + 1}`, width: 1, height: 2.8, depth: .8, shelves: 2, rod: true, drawers: { count: 2, height: .3, facadeStyle: 'fluted-wide', handle: 'edge-pull' }, doors: { count: 2, handle: 'profile', facadeStyle: 'frame', finish: 'oak-black' }, bodyFinish: 'board-muted-green', facadeFinish: 'board-white-matte', hardwareFinish: 'metal-brass-satin' })) })
   const session = { ...createDefaultSession(), mode: 'wardrobe' as const, wardrobe }
   expect(readSavedSession(JSON.stringify(session))).toEqual({ session, notice: null })
@@ -92,6 +92,55 @@ it('roundtrips a fully configured 21-section U in storage/URL and describes both
   expect(rows.find(r => r.label === 'Компоновка')!.value).toContain('21')
   expect(rows.find(r => r.label === 'Угол 1: левый')!.value).toContain('Дуб натуральный')
   expect(rows.find(r => r.label === 'Угол 2: правый')!.value).toContain('Тёмно-зелёный')
+  expect(rows.find(r => r.label === 'Угол 1: левый: низ полок от пола')?.value).toContain('215 см; 245 см')
+  expect(rows.find(r => r.label === 'Угол 2: правый: низ полок от пола')?.value).toBe('30 см; 55 см')
   expect(rows.find(r => r.label === 'Секция 14')!.value).toContain('Сторона В')
   expect(rows.find(r => r.label.startsWith('Проход'))!.value).toContain('ручек')
+})
+
+it.each(['left', 'right'] as const)('preserves high shelves on a %s L through insertion and conversion to a U', side => {
+  let c = normalizeWardrobeAssembly({
+    ...createDefaultWardrobe(),
+    arrangement: { kind: 'l', side, split: 1, corner: {
+      height: 2.8, shelves: 2, layout: { shelves: [2.15, 2.45] },
+    } },
+  })
+  c = updateWardrobeAssembly(c, { type: 'update-corner', patch: { shelves: 4 } })
+  const heights = c.arrangement!.corner.layout!.shelves
+  expect(heights).toHaveLength(4)
+  expect(heights.slice(2)).toEqual([2.15, 2.45])
+  c = updateWardrobeAssembly(c, { type: 'set-arrangement', kind: 'u' })
+  c = updateWardrobeAssembly(c, { type: 'update-corner', patch: { bodyFinish: 'oak-natural' } })
+  c = updateWardrobeAssembly(c, { type: 'set-layout-mode', id: 'corner-2', manual: false })
+  expect(c.arrangement!.corner.layout!.shelves).toEqual(heights)
+  expect(wardrobePlacement(c).corners[1].layout).toBeUndefined()
+  for (const height of [.25, .31, 2.25, 2.6, NaN]) {
+    expect(updateWardrobeAssembly(c, { type: 'move-shelf', id: 'corner-1', index: 3, height })).toBe(c)
+  }
+  const remove = { type: 'update-corner', patch: { shelves: 0 } } as const
+  expect(updateWardrobeAssembly(c, remove)).toBe(c)
+  c = updateWardrobeAssembly(c, { ...remove, confirmFillingChange: true })
+  expect(c.arrangement!.corner).toEqual({ height: 2.8, bodyFinish: 'oak-natural', shelves: 0 })
+  expect(updateWardrobeAssembly(c, { type: 'set-layout-mode', id: 'corner-1', manual: true })).toBe(c)
+})
+
+it('loads legacy corners unchanged and recovers only the invalid layout in a link', () => {
+  const session = { ...createDefaultSession(), mode: 'wardrobe' as const, wardrobe: u() }
+  const url = new URL(createConfigurationUrl('https://example.test/', session))
+  expect(readSharedConfiguration(url.href)).toEqual({ status: 'valid', wardrobe: session.wardrobe })
+  const input = JSON.parse(url.searchParams.get('config')!)
+  const { corner, secondCorner } = input.wardrobe.arrangement
+  corner.layout = { shelves: [.3, .6, .9, 1.2] }
+  for (const layout of [
+    { shelves: [.3] }, { shelves: [.3, .5, .9, 1.5] }, { shelves: [.3, .75, .91, 1.5] },
+    { shelves: [.3, .75, 1, 2.15] }, { ...corner.layout, rod: 1.2 },
+  ]) {
+    secondCorner.layout = layout
+    url.searchParams.set('config', JSON.stringify(input))
+    const result = readSharedConfiguration(url.href)
+    expect(result.status).toBe('adjusted')
+    expect(result.notice).toBeTruthy()
+    expect(result.wardrobe!.arrangement!.corner).toEqual(corner)
+    expect(wardrobePlacement(result.wardrobe!).corners[1].layout).toBeUndefined()
+  }
 })

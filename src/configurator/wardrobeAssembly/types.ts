@@ -38,7 +38,7 @@ export type WardrobeAssemblyAction =
   | {
       type: 'update-corner'
       cornerId?: 'corner-1' | 'corner-2'
-      patch: Partial<WardrobeCorner>
+      patch: Partial<Omit<WardrobeCorner, 'layout'>>
       confirmFillingChange?: boolean
     }
   | { type: 'remove-section'; id: string }

@@ -6,8 +6,29 @@ import {
   wardrobeManualShelfLimit,
   wardrobeLayoutAdjustments,
 } from './layout'
-import { normalizeWardrobeSection, normalizeWardrobeDimension } from './normalization'
+import { normalizeCorner, normalizeWardrobeSection, normalizeWardrobeDimension } from './normalization'
+import type { WardrobeCorner } from './arrangement'
 import type { WardrobeSection } from './types'
+
+export function previewCornerUpdate(
+  current: WardrobeCorner,
+  patch: Partial<Omit<WardrobeCorner, 'layout'>>,
+) {
+  const corner = normalizeCorner({ ...current, ...patch, layout: undefined })
+  const before = { ...current, rod: false }
+  if (current.layout && corner.shelves) {
+    // Keep the shelf count if only the 5 cm grid is too tight. Switching
+    // back to even spacing requires explicit confirmation below.
+    const layout = fitWardrobeLayoutChange(before, { ...corner, rod: false })
+    if (layout) corner.layout = layout
+  }
+  const adjustments = wardrobeLayoutAdjustments(before, { ...corner, rod: false })
+  const reset = !!current.layout && corner.shelves > 0 && !corner.layout
+  const removed = Math.max(0, current.shelves - corner.shelves)
+  const needsConfirmation = reset || adjustments.length > 0 ||
+    (removed > 0 && (!!current.layout || corner.height < current.height))
+  return { corner, adjustments, reset, removed, needsConfirmation }
+}
 
 export function previewWardrobeSectionUpdate(
   current: WardrobeSection,

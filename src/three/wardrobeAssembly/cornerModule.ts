@@ -1,6 +1,6 @@
 import { ExtrudeGeometry, Shape } from 'three'
 import { wardrobePlacement, type PointXZ, type CornerPlacement } from '../../configurator/wardrobeAssembly/arrangement'
-import { automaticLayout, PANEL_THICKNESS as panel, BACK_THICKNESS as back, PLINTH_HEIGHT as plinth } from '../../configurator/wardrobeAssembly/layout'
+import { wardrobeShelfYs, PANEL_THICKNESS as panel, BACK_THICKNESS as back, PLINTH_HEIGHT as plinth } from '../../configurator/wardrobeAssembly/layout'
 import type { WardrobeAssemblyConfiguration } from '../../configurator/wardrobeAssembly/state'
 import type { Part } from './parts'
 
@@ -21,8 +21,8 @@ function planCorner(corner: CornerPlacement): Part[] {
   const board = (name: string, y: number) => parts.push({ sectionId: id, name: `${id}/${name}`, shape: 'corner-board', slot: 'body', size: [w, panel, d], polygon, position: world(w / 2, y, d / 2) })
   board('Top', h - panel / 2)
   board('Bottom', plinth + panel / 2)
-  const ys = automaticLayout({ height: h, shelves: corner.shelves, rod: false }).shelves
-  ys.forEach((y, i) => board(`Shelf_${i + 1}`, y + panel / 2))
+  const ys = wardrobeShelfYs({ ...corner, rod: false })
+  ys.forEach((y, i) => board(`Shelf_${i + 1}`, y))
   // Recess the plinth behind the diagonal opening, with no floating feet.
   const dx = w - panel - depthB, dz = depthA - (d - panel)
   add('Plinth', [Math.hypot(dx, dz), plinth, panel], world((w - panel + depthB) / 2 - .02, plinth / 2, (depthA + d - panel) / 2 - .02), Math.atan2(-dz, sign * dx))

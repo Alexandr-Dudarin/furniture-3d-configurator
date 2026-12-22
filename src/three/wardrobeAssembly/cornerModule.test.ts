@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { Box3, Mesh, MeshStandardMaterial, Vector3 } from 'three'
-import { normalizeWardrobeAssembly, wardrobeClosedBounds } from '../../configurator/wardrobeAssembly/state'
+import { createDefaultWardrobe, normalizeWardrobeAssembly, updateWardrobeAssembly, wardrobeClosedBounds } from '../../configurator/wardrobeAssembly/state'
 import { CORNER_ID, wardrobePlacement } from '../../configurator/wardrobeAssembly/arrangement'
 import { createWardrobeAssembly } from './wardrobeAssembly'
 const config = (side: 'left' | 'right' = 'left', small = false) => normalizeWardrobeAssembly({
@@ -9,6 +9,28 @@ const config = (side: 'left' | 'right' = 'left', small = false) => normalizeWard
     { id: 'section-2', width: 1, depth: small ? .45 : .8, height: small ? .8 : 2.2, shelves: 0, drawers: { count: 2, height: .2, facadeStyle: 'frame', handle: 'finger-notch' }, doors: { count: 2, facadeStyle: 'frame', handle: 'semicircle' } }],
 })
 const box = (n: Parameters<Box3['setFromObject']>[0]) => new Box3().setFromObject(n, true)
+it('updates actual panel faces on either side of a U without changing the shelf count', () => {
+  const corner = { height: 2.2, shelves: 3, layout: { shelves: [.3, 1, 1.6] } }
+  let c = normalizeWardrobeAssembly({
+    ...createDefaultWardrobe(),
+    arrangement: { kind: 'u', split: 1, secondSplit: 2, corner, secondCorner: corner },
+  })
+  const scene = createWardrobeAssembly(c)
+  const panel = (id: string, name: string) => box(scene.group.getObjectByName(`${id}/${name}`)!)
+  const gaps = (id: string) => {
+    const panels = ['Bottom', 'Shelf_1', 'Shelf_2', 'Shelf_3', 'Top'].map(name => panel(id, name))
+    return panels.slice(1).map((p, i) => Math.round((p.min.y - panels[i].max.y) * 1000))
+  }
+  expect(gaps('corner-1')).toEqual([214, 684, 584, 568])
+  for (const id of ['corner-2', 'corner-1']) {
+    c = updateWardrobeAssembly(c, { type: 'move-shelf', id, index: 1, height: 1.05 })
+    scene.update(c)
+    expect(panel(id, 'Shelf_2').min.y).toBeCloseTo(1.05, 6)
+    expect(gaps(id)).toEqual([214, 734, 534, 568])
+    if (id === 'corner-2') expect(panel('corner-1', 'Shelf_2').min.y).toBeCloseTo(1, 6)
+  }
+  scene.dispose()
+})
 it.each(['left', 'right'] as const)('matches declared dimensions, joins and real panel thickness for %s turns and size extremes', side => {
   for (const small of [false, true]) {
     const c = config(side, small), a = createWardrobeAssembly(c), expected = wardrobeClosedBounds(c)
